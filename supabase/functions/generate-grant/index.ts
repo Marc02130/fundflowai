@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
-import { assistantClient, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant'
+import { assistantClient, addMessage, runAssistant, getMessages, claimApplicationThread, type Message } from 'openai_assistant'
 
 /**
  * Creates a Supabase client that acts as the calling user, so row level
@@ -278,17 +278,9 @@ async function processSection(supabase: SupabaseClient, section: any, applicatio
       console.log('No thread found, creating new thread for section', section.id);
       try {
         const thread = await assistantClient.beta.threads.create();
-        threadId = thread.id;
-        
-        // Update application with thread ID (this allows reuse for other sections)
-        const { error: updateError } = await supabase
-          .from('grant_applications')
-          .update({ openai_thread_id: threadId })
-          .eq('id', application.id);
-          
-        if (updateError) {
-          console.error('Failed to update application with thread ID:', updateError);
-        }
+        threadId = await claimApplicationThread(supabase, application.id, thread.id);
+        // Later sections reuse this thread
+        application.openai_thread_id = threadId;
       } catch (threadError) {
         console.error('Error creating thread:', threadError);
         throw threadError;

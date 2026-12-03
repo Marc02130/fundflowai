@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
-import { assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, type AssistantCreateParams, type Message } from 'openai_assistant'
+import { assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, claimApplicationThread, type AssistantCreateParams, type Message } from 'openai_assistant'
 
 // Define CORS headers
 const corsHeaders = {
@@ -89,25 +89,7 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
       if (!threadId) {
         console.log('Creating new thread...');
         const thread = await createThread();
-        threadId = thread.id;
-        
-        // Update application with thread ID
-        const { data: updatedApp, error: updateError } = await supabase
-          .from('grant_applications')
-          .update({
-            openai_thread_id: threadId
-          })
-          .eq('id', application.id)
-          .eq('user_id', userId)
-          .select('id')
-          .maybeSingle();
-          
-        if (updateError) {
-          throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to update thread ID', updateError);
-        }
-        if (!updatedApp) {
-          throw new EdgeFunctionError(ERROR_CODES.NOT_FOUND, 'Application not found', undefined, 404);
-        }
+        threadId = await claimApplicationThread(supabase, application.id, thread.id, userId);
       }
 
       // Send initial message and run assistant
