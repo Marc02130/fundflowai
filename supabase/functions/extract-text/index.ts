@@ -1,4 +1,5 @@
 import { createClient } from '@supabase/supabase-js'
+import { isPathInApplication } from '../shared/storage.ts'
 
 // Constants
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
@@ -42,6 +43,29 @@ interface Document {
   file_name: string;
   file_type: string;
   file_path: string;
+  grant_application_id?: string;
+  grant_application_section_id?: string;
+}
+
+async function getDocumentApplicationId(
+  doc: Document,
+  documentType: QueueItem['document_type'],
+  supabase: any
+): Promise<string | null> {
+  if (documentType === 'application') {
+    return doc.grant_application_id ?? null;
+  }
+
+  const { data: section, error } = await supabase
+    .from('grant_application_section')
+    .select('grant_application_id')
+    .eq('id', doc.grant_application_section_id)
+    .single();
+
+  if (error || !section) {
+    throw new Error(`Document section not found: ${error?.message}`);
+  }
+  return section.grant_application_id;
 }
 
 // Simplified text extraction functions with dynamic imports
@@ -92,6 +116,14 @@ async function processDocument(queueItem: QueueItem, supabase: any): Promise<voi
 
     if (docError || !doc) {
       throw new Error(`Document not found: ${docError?.message}`);
+    }
+
+    const applicationId = await getDocumentApplicationId(doc, document_type, supabase);
+
+    // This function is invoked with the service role key, which bypasses storage
+    // policies, so only read objects in the folder of the document's own application
+    if (!isPathInApplication(doc.file_path, applicationId)) {
+      throw new Error('Document path is outside its application');
     }
 
     // Download file from storage
