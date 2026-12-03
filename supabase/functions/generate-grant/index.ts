@@ -7,16 +7,27 @@
  * @module generate-grant
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
 import { assistantClient, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant'
 
-// Create Supabase client
-const supabase = createClient(
-  Deno.env.get('SUPABASE_URL') ?? '',
-  Deno.env.get('SUPABASE_ANON_KEY') ?? ''
-);
+/**
+ * Creates a Supabase client that acts as the calling user, so row level
+ * security limits every query to that user's data.
+ * @param {string} authHeader - Authorization header from the request
+ * @returns {SupabaseClient} User-scoped Supabase client
+ */
+function createUserClient(authHeader: string): SupabaseClient {
+  return createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false }
+    }
+  );
+}
 
 // Define CORS headers
 const corsHeaders = {
@@ -28,11 +39,12 @@ const corsHeaders = {
 
 /**
  * Creates a field for a grant application section
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} sectionId - ID of the section to create field for
  * @returns {Promise<Object>} Created field data
  * @throws {EdgeFunctionError} If field creation fails
  */
-async function createField(sectionId: string) {
+async function createField(supabase: SupabaseClient, sectionId: string) {
   const { data: field, error } = await supabase
     .from('grant_application_section_fields')
     .insert({
@@ -50,6 +62,7 @@ async function createField(sectionId: string) {
 
 /**
  * Updates a field with AI generation results
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} fieldId - ID of the field to update
  * @param {string} aiOutput - Generated content
  * @param {string} stage - Processing stage identifier
@@ -58,6 +71,7 @@ async function createField(sectionId: string) {
  * @throws {EdgeFunctionError} If update fails
  */
 async function updateField(
+  supabase: SupabaseClient,
   fieldId: string, 
   aiOutput: string, 
   stage: string, 
@@ -81,11 +95,12 @@ async function updateField(
 
 /**
  * Retrieves complete application data including sections and attachments
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} applicationId - ID of the grant application
  * @returns {Promise<Object>} Combined application data with sections and attachments
  * @throws {EdgeFunctionError} If data retrieval fails
  */
-async function getApplicationData(applicationId: string) {
+async function getApplicationData(supabase: SupabaseClient, applicationId: string) {
   try {
     // Get base application
     const { data: application, error: applicationError } = await supabase
@@ -243,16 +258,17 @@ Return only the complete, improved version of the text without additional commen
 
 /**
  * Processes a single section of the grant application
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {Object} section - Section data to process
  * @param {Object} application - Parent application data
  * @param {number} [retryCount=1] - Number of remaining retry attempts
  * @returns {Promise<Object>} Processing result with status
  * @throws {EdgeFunctionError} If processing fails
  */
-async function processSection(section: any, application: any, retryCount: number = 1) {
+async function processSection(supabase: SupabaseClient, section: any, application: any, retryCount: number = 1) {
   try {
     // Create field
-    const field = await createField(section.id);
+    const field = await createField(supabase, section.id);
 
     // Check if we need to create a thread for this section
     let threadId = application.openai_thread_id;
@@ -323,6 +339,7 @@ The content should:
       if (!application.review_assistant_id) {
         console.log('No review assistant found, using original generated text');
         await updateField(
+          supabase,
           field.id, 
           generatedText, 
           'assistant', 
@@ -345,6 +362,7 @@ The content should:
       
       // Update the field with the reviewed text
       await updateField(
+        supabase,
         field.id, 
         reviewedText, 
         'assistant-reviewed', 
@@ -374,6 +392,7 @@ Context: ${application.description || 'No application description provided'}
         );
         
         await updateField(
+          supabase,
           field.id, 
           fallbackText, 
           'fallback', 
@@ -396,7 +415,7 @@ Context: ${application.description || 'No application description provided'}
     
     if (retryCount > 0) {
       console.log(`Retrying section ${section.id}, attempts remaining: ${retryCount}`);
-      return processSection(section, application, retryCount - 1);
+      return processSection(supabase, section, application, retryCount - 1);
     }
 
     const failureMessage = `
@@ -407,8 +426,9 @@ Time of failure: ${new Date().toISOString()}
 Please try regenerating this section or contact support if the issue persists.
 `;
 
-    const field = await createField(section.id);
+    const field = await createField(supabase, section.id);
     await updateField(
+      supabase,
       field.id, 
       failureMessage, 
       'failed', 
@@ -490,9 +510,10 @@ Deno.serve({
 
     // Validate user session
     const userId = await validateUserSession(authHeader);
+    const supabase = createUserClient(authHeader);
 
     // Get application data and validate access
-    const application = await getApplicationData(application_id);
+    const application = await getApplicationData(supabase, application_id);
     
     // Validate user has access
     if (application.user_id !== userId) {
@@ -509,7 +530,7 @@ Deno.serve({
       // Process each section sequentially
       for (const section of application.sections) {
         console.log(`Starting section: ${section.grant_section.name}`);
-        const result = await processSection(section, application);
+        const result = await processSection(supabase, section, application);
         
         if ('error' in result) {
           results.failed_sections.push(result);

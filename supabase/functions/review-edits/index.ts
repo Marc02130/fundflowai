@@ -7,26 +7,38 @@
  * @module review-edits
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
 import { assistantClient, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant';
 
-// Create Supabase client
-const supabase = createClient(
-  Deno.env.get('SUPABASE_URL') ?? '',
-  Deno.env.get('SUPABASE_ANON_KEY') ?? ''
-);
+/**
+ * Creates a Supabase client that acts as the calling user, so row level
+ * security limits every query to that user's data.
+ * @param {string} authHeader - Authorization header from the request
+ * @returns {SupabaseClient} User-scoped Supabase client
+ */
+function createUserClient(authHeader: string): SupabaseClient {
+  return createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false }
+    }
+  );
+}
 
 /**
  * Retrieves section data and related information for review.
  * Includes grant application, opportunity, requirements, and field data.
  * 
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} sectionId - ID of the grant section to retrieve
  * @returns {Promise<Object>} Combined section data with related information
  * @throws {EdgeFunctionError} If data retrieval fails or section not found
  */
-async function getSectionData(sectionId: string) {
+async function getSectionData(supabase: SupabaseClient, sectionId: string) {
   console.log("=== Getting Section Data ===");
   console.log("Section ID:", sectionId);
 
@@ -138,6 +150,7 @@ async function getSectionData(sectionId: string) {
  * Saves a new section field with review results.
  * Creates a new version of the field with improved content.
  * 
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} sectionId - ID of the grant section
  * @param {string} aiOutput - Improved content from AI review
  * @param {Object} previousField - Previous field data
@@ -148,7 +161,7 @@ async function getSectionData(sectionId: string) {
  * @returns {Promise<Object>} Newly created field data
  * @throws {EdgeFunctionError} If save operation fails
  */
-async function saveNewSectionField(sectionId: string, aiOutput: string, previousField: {
+async function saveNewSectionField(supabase: SupabaseClient, sectionId: string, aiOutput: string, previousField: {
   id: string;
   user_instructions: string | null;
   user_comments_on_ai_output: string | null;
@@ -175,11 +188,12 @@ async function saveNewSectionField(sectionId: string, aiOutput: string, previous
 
 /**
  * Gets application data including assistant IDs
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} applicationId - ID of the grant application
  * @returns {Promise<Object>} Application data with assistant IDs
  * @throws {EdgeFunctionError} If application not found
  */
-async function getApplicationData(applicationId: string) {
+async function getApplicationData(supabase: SupabaseClient, applicationId: string) {
   const { data, error } = await supabase
     .from('grant_applications')
     .select(`
@@ -327,11 +341,12 @@ Deno.serve(async (request) => {
     console.log("Starting session validation...");
     const userId = await validateUserSession(authHeader);
     console.log("Session validated. User ID:", userId);
+    const supabase = createUserClient(authHeader);
 
     // Get section data with latest ai_output
     console.log("\n=== Getting Section Data ===");
     console.log("Fetching section data for ID:", section_id);
-    const section = await getSectionData(section_id);
+    const section = await getSectionData(supabase, section_id);
     console.log("Section data retrieved. Has fields:", !!section?.grant_application_section_fields);
 
     // Validate that field belongs to section
@@ -344,7 +359,7 @@ Deno.serve(async (request) => {
     console.log("\n=== Validating User Access ===");
     console.log("Checking access for user:", userId);
     console.log("Application ID:", section.grant_application_id);
-    const hasAccess = await validateUserAccess(userId, section.grant_application_id);
+    const hasAccess = await validateUserAccess(userId, section.grant_application_id, supabase);
     console.log("Access validation result:", hasAccess);
     if (!hasAccess) {
       console.log("Access denied for user");
@@ -367,7 +382,7 @@ Deno.serve(async (request) => {
     
     // Get application data to access assistants
     console.log("\n=== Getting Application Data ===");
-    const application = await getApplicationData(section.grant_application_id);
+    const application = await getApplicationData(supabase, section.grant_application_id);
     console.log("Application data retrieved. Has review assistant:", !!application?.review_assistant_id);
     
     // Check if review assistant is available
@@ -430,7 +445,7 @@ Deno.serve(async (request) => {
     
       // Save the reviewed text
       console.log("Saving reviewed text...");
-      const newField = await saveNewSectionField(section_id, finalText, latestField);
+      const newField = await saveNewSectionField(supabase, section_id, finalText, latestField);
       console.log("New section field saved:", newField);
 
       console.log("=== Handler execution completed successfully ===");
@@ -459,7 +474,7 @@ Time: ${new Date().toISOString()}
 Please try again or contact support if the issue persists.`;
         
         // Create a new field record with the error message
-        const newField = await saveNewSectionField(section_id, errorMessage, latestField);
+        const newField = await saveNewSectionField(supabase, section_id, errorMessage, latestField);
         
         // Return the error response
         return new Response(JSON.stringify({

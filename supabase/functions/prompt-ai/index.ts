@@ -7,16 +7,27 @@
  * @module prompt-ai
  */
 
-import { createClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
 import { assistantClient, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant';
 
-// Create Supabase client
-const supabase = createClient(
-  Deno.env.get('SUPABASE_URL') ?? '',
-  Deno.env.get('SUPABASE_ANON_KEY') ?? ''
-);
+/**
+ * Creates a Supabase client that acts as the calling user, so row level
+ * security limits every query to that user's data.
+ * @param {string} authHeader - Authorization header from the request
+ * @returns {SupabaseClient} User-scoped Supabase client
+ */
+function createUserClient(authHeader: string): SupabaseClient {
+  return createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false }
+    }
+  );
+}
 
 // Define CORS headers
 const corsHeaders = {
@@ -53,11 +64,12 @@ function errorResponse(error: Error, status: number = 400) {
 /**
  * Retrieves complete section data including related information.
  * Fetches base section, grant section, application, opportunity, and requirements.
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} sectionId - ID of the grant section
  * @returns {Promise<Object>} Combined section data
  * @throws {EdgeFunctionError} If any data retrieval fails
  */
-async function getSectionData(sectionId: string) {
+async function getSectionData(supabase: SupabaseClient, sectionId: string) {
   console.log('=== Getting Section Data ===');
   console.log('Section ID:', sectionId);
   
@@ -147,11 +159,12 @@ async function getSectionData(sectionId: string) {
 
 /**
  * Retrieves a user's custom prompt.
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} promptId - ID of the custom prompt
  * @returns {Promise<{prompt_text: string}>} Prompt data
  * @throws {EdgeFunctionError} If prompt not found or inactive
  */
-async function getUserPrompt(promptId: string) {
+async function getUserPrompt(supabase: SupabaseClient, promptId: string) {
   const { data, error } = await supabase
     .from('user_ai_prompts')
     .select('prompt_text')
@@ -175,11 +188,12 @@ async function getUserPrompt(promptId: string) {
 
 /**
  * Gets all document vectors for a section.
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} sectionId - ID of the grant section
  * @returns {Promise<Array<Object>>} List of document vectors
  * @throws {EdgeFunctionError} If retrieval fails
  */
-async function getSectionVectors(sectionId: string) {
+async function getSectionVectors(supabase: SupabaseClient, sectionId: string) {
   console.log("=== Getting Section Document Vectors ===");
   
   // Get section documents first
@@ -215,11 +229,12 @@ async function getSectionVectors(sectionId: string) {
 
 /**
  * Retrieves field data for content generation.
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} fieldId - ID of the field
  * @returns {Promise<Object>} Field data
  * @throws {EdgeFunctionError} If field not found
  */
-async function getFieldData(fieldId: string) {
+async function getFieldData(supabase: SupabaseClient, fieldId: string) {
   const { data, error } = await supabase
     .from('grant_application_section_fields')
     .select('*')
@@ -239,6 +254,7 @@ async function getFieldData(fieldId: string) {
 
 /**
  * Creates a new field with AI-generated content
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} sectionId - ID of the section
  * @param {string} aiOutput - Generated content
  * @param {string} stage - Processing stage identifier
@@ -248,6 +264,7 @@ async function getFieldData(fieldId: string) {
  * @throws {EdgeFunctionError} If creation fails
  */
 async function createNewField(
+  supabase: SupabaseClient,
   sectionId: string,
   aiOutput: string,
   stage: string,
@@ -276,11 +293,12 @@ async function createNewField(
 
 /**
  * Gets application data including assistant IDs
+ * @param {SupabaseClient} supabase - User-scoped Supabase client
  * @param {string} applicationId - ID of the grant application
  * @returns {Promise<Object>} Application data with assistant IDs
  * @throws {EdgeFunctionError} If application not found
  */
-async function getApplicationData(applicationId: string) {
+async function getApplicationData(supabase: SupabaseClient, applicationId: string) {
   const { data, error } = await supabase
     .from('grant_applications')
     .select(`
@@ -449,11 +467,12 @@ Deno.serve(async (req) => {
 
     // Validate user session
     const userId = await validateUserSession(authHeader);
+    const supabase = createUserClient(authHeader);
 
     // Get section and field data
     const [section, field] = await Promise.all([
-      getSectionData(section_id),
-      getFieldData(field_id)
+      getSectionData(supabase, section_id),
+      getFieldData(supabase, field_id)
     ]);
 
     try {
@@ -482,15 +501,15 @@ Deno.serve(async (req) => {
     // Get prompt text
     let promptText = section.grant_section?.ai_generator_prompt;
     if (prompt_id) {
-      const userPrompt = await getUserPrompt(prompt_id);
+      const userPrompt = await getUserPrompt(supabase, prompt_id);
       promptText = userPrompt.prompt_text;
     }
 
     // Get document vectors
-    const documentVectors = await getSectionVectors(section_id);
+    const documentVectors = await getSectionVectors(supabase, section_id);
 
     // Get application data for assistants
-    const application = await getApplicationData(section.grant_application.id);
+    const application = await getApplicationData(supabase, section.grant_application.id);
     
     // Check if we have assistants configured
     if (!application.writing_assistant_id) {
