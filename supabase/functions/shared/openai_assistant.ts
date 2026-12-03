@@ -340,4 +340,25 @@ export async function deleteThread(threadId: string) {
       `Failed to delete thread: ${error instanceof Error ? error.message : String(error)}`
     );
   }
+}
+
+/**
+ * OpenAI objects to release together.
+ */
+export interface OpenAIResources {
+  assistants?: string[];
+  threads?: string[];
+  vectorStores?: string[];
+}
+
+/**
+ * Deletes every listed OpenAI object, continuing past individual failures.
+ * @param {OpenAIResources} resources - Objects to delete
+ */
+export async function releaseOpenAIResources(resources: OpenAIResources) {
+  await Promise.allSettled([
+    ...(resources.assistants ?? []).map((id) => deleteAssistant(id)),
+    ...(resources.threads ?? []).map((id) => deleteThread(id)),
+    ...(resources.vectorStores ?? []).map((id) => deleteVectorStore(id))
+  ]);
 } 
