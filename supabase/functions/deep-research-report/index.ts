@@ -1,5 +1,5 @@
-import { createClient } from '@supabase/supabase-js'
-import { validateUserSession, validateUserAccess } from 'auth'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
 import { assistantClient, createAssistant, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant'
 
@@ -21,37 +21,45 @@ interface RequestBody {
   application_id: string;
 }
 
+interface OwnedApplication {
+  id: string;
+  openai_thread_id: string | null;
+  research_assistant_id: string | null;
+  description: string | null;
+}
+
 interface HandlerContext {
   userId: string;
-  body: RequestBody;
+  application: OwnedApplication;
+  userClient: SupabaseClient;
+}
+
+function createUserClient(authHeader: string): SupabaseClient {
+  return createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+    {
+      global: { headers: { Authorization: authHeader } },
+      auth: { persistSession: false, autoRefreshToken: false }
+    }
+  );
 }
 
 // Main handler function that processes the validated request
 async function handleRequest(context: HandlerContext): Promise<Response> {
-  const { userId, body } = context;
+  const { userId, application: appData, userClient } = context;
   console.log('Processing report generation for user:', userId);
 
   try {
-    // Get application data
-    const { data: appData, error: appError } = await supabase
-      .from('grant_applications')
-      .select('openai_thread_id, research_assistant_id, description')
-      .eq('id', body.application_id)
-      .single();
-
-    if (appError) {
-      throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to get application data', appError);
-    }
-
     if (!appData.openai_thread_id || !appData.research_assistant_id) {
       throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'Research not initialized');
     }
 
     // Get all interactions in chronological order
-    const { data: interactions, error: intError } = await supabase
+    const { data: interactions, error: intError } = await userClient
       .from('grant_application_deep_research')
       .select('*')
-      .eq('grant_application_id', body.application_id)
+      .eq('grant_application_id', appData.id)
       .order('created_at', { ascending: true });
 
     if (intError) {
@@ -112,27 +120,46 @@ ${int.content}
     const report = reportMessage.content[0].text.value;
 
     // Update application status and store report as document
-    const { error: updateError } = await supabase
+    const { data: updatedApp, error: updateError } = await supabase
       .from('grant_applications')
       .update({
         research_status: 'completed'
       })
-      .eq('id', body.application_id);
+      .eq('id', appData.id)
+      .eq('user_id', userId)
+      .select('id')
+      .maybeSingle();
 
     if (updateError) {
       throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to update application', updateError);
     }
+    if (!updatedApp) {
+      throw new EdgeFunctionError(ERROR_CODES.NOT_FOUND, 'Application not found', undefined, 404);
+    }
 
     // Generate UUID for the document
     const documentId = crypto.randomUUID();
-    const filePath = `${body.application_id}/${documentId}.md`;
+    const filePath = `${appData.id}/${documentId}.md`;
+
+    // Store report as document
+    const { error: storageError } = await userClient.storage
+      .from('grant-attachments')
+      .upload(
+        filePath,
+        report,
+        { contentType: 'text/markdown', upsert: false }
+      );
+
+    if (storageError) {
+      throw new EdgeFunctionError(ERROR_CODES.STORAGE_ERROR, 'Failed to store report document', storageError);
+    }
 
     // Create document record
     const { error: docError } = await supabase
       .from('grant_application_documents')
       .upsert({
         id: documentId,
-        grant_application_id: body.application_id,
+        grant_application_id: appData.id,
         file_name: 'deep_research.md',
         file_type: 'md',
         file_path: filePath,
@@ -141,19 +168,6 @@ ${int.content}
 
     if (docError) {
       throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to create document record', docError);
-    }
-
-    // Store report as document
-    const { error: storageError } = await supabase.storage
-      .from('grant-attachments')
-      .upload(
-        filePath,
-        report,
-        { contentType: 'text/markdown', upsert: true }
-      );
-
-    if (storageError) {
-      throw new EdgeFunctionError(ERROR_CODES.STORAGE_ERROR, 'Failed to store report document', storageError);
     }
 
     // Queue document for processing
@@ -180,7 +194,7 @@ ${int.content}
     const { error: markError } = await supabase
       .from('grant_application_deep_research')
       .update({ has_generated_report: true })
-      .eq('grant_application_id', body.application_id);
+      .eq('grant_application_id', appData.id);
 
     if (markError) {
       throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to mark interactions', markError);
@@ -230,15 +244,20 @@ Deno.serve(async (req) => {
       throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'No application ID provided');
     }
 
-    // Validate user session and access
+    // Bind the application once, through the caller's own session, and act only
+    // on that row. The report upload stays on this client so the storage policy
+    // applies; the status update stays filtered by user id and must match a row.
     const userId = await validateUserSession(authHeader);
-    const hasAccess = await validateUserAccess(userId, body.application_id, supabase);
-    if (!hasAccess) {
-      throw new EdgeFunctionError(ERROR_CODES.AUTH_ERROR, 'User does not have access to this application', undefined, 403);
-    }
+    const userClient = createUserClient(authHeader);
+    const application = await getOwnedApplication<OwnedApplication>(
+      userId,
+      body.application_id,
+      'id, openai_thread_id, research_assistant_id, description',
+      userClient
+    );
 
     // Process the request with validated data
-    return await handleRequest({ userId, body });
+    return await handleRequest({ userId, application, userClient });
 
   } catch (error) {
     console.error('Error in deep-research-report:', error);

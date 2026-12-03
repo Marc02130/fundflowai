@@ -1,6 +1,7 @@
 import { createClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
+import { isPathInApplication, sanitizeFileName } from '../shared/storage.ts';
 
 /**
  * Create Visuals Edge Function
@@ -74,19 +75,29 @@ async function getSectionData(sectionId: string) {
   };
 }
 
+interface SectionRef {
+  id: string;
+  grant_application_id: string;
+}
+
+interface SourceDocument {
+  file_name: string | null;
+  file_path: string;
+}
+
 /**
- * Retrieves document data for a specific image
- * @param {string} sectionId - ID of the section
+ * Retrieves the document record for an image attached to the section or its application
+ * @param {SectionRef} section - Section the caller is authorized for
  * @param {string} imagePath - Path to the image in storage
- * @returns {Promise<Object>} Document metadata
+ * @returns {Promise<SourceDocument>} Document metadata
  * @throws {EdgeFunctionError} If document not found or database error
  */
-async function getDocumentData(sectionId: string, imagePath: string) {
+async function getDocumentData(section: SectionRef, imagePath: string): Promise<SourceDocument> {
   // First check section-specific documents
   const { data: sectionDoc, error: sectionError } = await supabase
     .from('grant_application_section_documents')
-    .select('*')
-    .eq('grant_application_section_id', sectionId)
+    .select('id, file_name, file_path')
+    .eq('grant_application_section_id', section.id)
     .eq('file_path', imagePath)
     .single();
 
@@ -97,8 +108,8 @@ async function getDocumentData(sectionId: string, imagePath: string) {
   // If not found in section documents, check application-wide documents
   const { data: appDoc, error: appError } = await supabase
     .from('grant_application_documents')
-    .select('*')
-    .eq('grant_application_id', sectionId)
+    .select('id, file_name, file_path')
+    .eq('grant_application_id', section.grant_application_id)
     .eq('file_path', imagePath)
     .single();
 
@@ -125,21 +136,20 @@ async function getDocumentData(sectionId: string, imagePath: string) {
 
 /**
  * Generates and saves an AI visualization
- * @param {string} sectionId - ID of the section
- * @param {string} imagePath - Path to source image
+ * @param {SectionRef} section - Section the caller is authorized for
+ * @param {SourceDocument} sourceDoc - Document whose path was checked against the section's application
  * @param {string} prompt - Generation prompt
  * @returns {Promise<Object>} Created document record
  * @throws {EdgeFunctionError} If generation, storage, or database operations fail
  */
-async function generateAndSaveVisual(sectionId: string, imagePath: string, prompt: string) {
-  console.log("Starting generateAndSaveVisual with:", { sectionId, imagePath, prompt });
+async function generateAndSaveVisual(section: SectionRef, sourceDoc: SourceDocument, prompt: string) {
+  const imagePath = sourceDoc.file_path;
+  console.log("Starting generateAndSaveVisual with:", { sectionId: section.id, imagePath, prompt });
 
-  // Get the original document to get the actual file name
-  const { data: originalDoc } = await supabase
-    .from('grant_application_section_documents')
-    .select('file_name')
-    .eq('file_path', imagePath)
-    .single();
+  // The service-role client bypasses storage policies, so only touch objects in the caller's application folder
+  if (!isPathInApplication(imagePath, section.grant_application_id)) {
+    throw new EdgeFunctionError(ERROR_CODES.AUTH_ERROR, 'Image path is outside this application', undefined, 403);
+  }
 
   // Download the source image from storage
   console.log("Downloading source image from path:", imagePath);
@@ -197,13 +207,15 @@ async function generateAndSaveVisual(sectionId: string, imagePath: string, promp
   const imageBlob = await imageResponse.blob();
 
   // Upload to Supabase Storage
-  const pathParts = imagePath.split('/');
-  const originalFileName = originalDoc?.file_name || pathParts.pop() || 'visualization.png';
-  const folderPath = pathParts.join('/');
+  const originalFileName = sanitizeFileName(sourceDoc.file_name || imagePath.split('/').pop() || '');
   const newFileName = `ai_${originalFileName}`;
-  const fileName = folderPath ? `${folderPath}/${newFileName}` : newFileName;
+  const fileName = `${section.grant_application_id}/${crypto.randomUUID()}-${newFileName}`;
 
-  const { data: uploadData, error: uploadError } = await supabase.storage
+  if (!isPathInApplication(fileName, section.grant_application_id)) {
+    throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'Invalid visualization file name');
+  }
+
+  const { error: uploadError } = await supabase.storage
     .from('grant-attachments')
     .upload(fileName, imageBlob, {
       contentType: 'image/png',
@@ -218,7 +230,7 @@ async function generateAndSaveVisual(sectionId: string, imagePath: string, promp
   const { data: docData, error: docError } = await supabase
     .from('grant_application_section_documents')
     .insert({
-      grant_application_section_id: sectionId,
+      grant_application_section_id: section.id,
       file_path: fileName,
       file_type: 'png',
       file_name: newFileName
@@ -311,12 +323,12 @@ Deno.serve(async (request) => {
 
     // Get document data
     console.log("Getting document data...");
-    const document = await getDocumentData(section_id, image_path);
+    const document = await getDocumentData(section, image_path);
     console.log("Document data retrieved:", document);
 
     // Generate and save visualization
     console.log("Generating and saving visualization...");
-    const result = await generateAndSaveVisual(section_id, image_path, section.grant_sections.ai_visualizations_prompt);
+    const result = await generateAndSaveVisual(section, document, section.grant_sections.ai_visualizations_prompt);
     console.log("Visualization saved:", result);
 
     console.log("=== Handler execution completed successfully ===");

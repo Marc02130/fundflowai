@@ -46,6 +46,7 @@ export const ERROR_CODES = {
   NOT_FOUND: 'resource/not-found',
   AI_ERROR: 'ai/error',
   DB_ERROR: 'database/error',
+  STORAGE_ERROR: 'storage/error',
   NO_PROMPT: 'prompt/not-found',
   API_ERROR: 'api/error'
 } as const;
