@@ -8,7 +8,7 @@
  */
 
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
-import { validateUserSession } from 'auth'
+import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
 import { assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, type AssistantCreateParams, type Message } from 'openai_assistant'
 
@@ -63,24 +63,6 @@ function createUserClient(authHeader: string): SupabaseClient {
       auth: { persistSession: false, autoRefreshToken: false }
     }
   );
-}
-
-// The returned row is the only application the rest of the request may act on.
-async function getOwnedApplication(userId: string, applicationId: string): Promise<OwnedApplication> {
-  const { data, error } = await supabase
-    .from('grant_applications')
-    .select('id, research_assistant_id, vector_store_id, openai_thread_id')
-    .eq('id', applicationId)
-    .eq('user_id', userId)
-    .maybeSingle();
-
-  if (error) {
-    throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to fetch application', error);
-  }
-  if (!data) {
-    throw new EdgeFunctionError(ERROR_CODES.NOT_FOUND, 'Application not found', undefined, 404);
-  }
-  return data as OwnedApplication;
 }
 
 // Main handler function that processes the validated request
@@ -319,12 +301,20 @@ Deno.serve(async (req) => {
       throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'No application ID provided');
     }
 
-    // Validate user session and access
+    // Bind the application once, through the caller's own session, and act only
+    // on that row. Later research reads stay on this client; service-role
+    // application updates stay filtered by user id and must match a row.
     const userId = await validateUserSession(authHeader);
-    const application = await getOwnedApplication(userId, body.application_id);
+    const userClient = createUserClient(authHeader);
+    const application = await getOwnedApplication<OwnedApplication>(
+      userId,
+      body.application_id,
+      'id, research_assistant_id, vector_store_id, openai_thread_id',
+      userClient
+    );
 
     // Process the request with validated data
-    return await handleRequest({ userId, body, application, userClient: createUserClient(authHeader) });
+    return await handleRequest({ userId, body, application, userClient });
 
   } catch (error) {
     console.error('Error in deep-research function:', error);

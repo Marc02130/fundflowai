@@ -151,6 +151,7 @@ Deno.serve(async (req) => {
         )
       `)
       .eq('id', grant_application_id)
+      .eq('user_id', user.id)
       .single()
 
     if (applicationError || !application) {
