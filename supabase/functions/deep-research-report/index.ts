@@ -232,7 +232,10 @@ Deno.serve(async (req) => {
 
     // Validate user session and access
     const userId = await validateUserSession(authHeader);
-    await validateUserAccess(userId, body.application_id);
+    const hasAccess = await validateUserAccess(userId, body.application_id);
+    if (!hasAccess) {
+      throw new EdgeFunctionError(ERROR_CODES.AUTH_ERROR, 'User does not have access to this application', undefined, 403);
+    }
 
     // Process the request with validated data
     return await handleRequest({ userId, body });
