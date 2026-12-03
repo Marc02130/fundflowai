@@ -3,8 +3,23 @@ import { isPathInApplication } from '../shared/storage.ts'
 
 // Constants
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+const MAX_UNCOMPRESSED_SIZE = 50 * 1024 * 1024; // total inflated size of all zip entries
+const MAX_ZIP_ENTRIES = 1000;
+const MAX_SPREADSHEET_CELLS = 200_000;
+const MAX_STORED_TEXT_CHARS = 500_000;
+const INFLATE_SLICE_SIZE = 4096;
 const MAX_RETRIES = 3;
 const BATCH_SIZE = 5;
+
+const ZIP_MAGIC = [0x50, 0x4b, 0x03, 0x04];
+const CFB_MAGIC = [0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1];
+const ZIP_LOCAL_HEADER = 0x04034b50;
+const ZIP_CENTRAL_HEADER = 0x02014b50;
+const ZIP_END_OF_CENTRAL_DIRECTORY = 0x06054b50;
+
+// Thrown for files that exceed a limit or use an unsupported format. Retrying
+// cannot change the outcome, so these fail the queue item immediately.
+class DocumentRejectedError extends Error {}
 
 // Initialize Supabase client with auth header from request
 function getSupabaseClient(req: Request) {
@@ -68,6 +83,140 @@ async function getDocumentApplicationId(
   return section.grant_application_id;
 }
 
+function startsWith(bytes: Uint8Array, magic: number[]): boolean {
+  return magic.every((value, index) => bytes[index] === value);
+}
+
+function findEndOfCentralDirectory(bytes: Uint8Array, view: DataView): number {
+  // xlsx and JSZip both use the last signature in the file, so match that
+  for (let i = bytes.length - 4; i >= 0; i--) {
+    if (bytes[i] === 0x50 && view.getUint32(i, true) === ZIP_END_OF_CENTRAL_DIRECTORY) {
+      return i;
+    }
+  }
+  return -1;
+}
+
+async function inflatedSize(data: Uint8Array, limit: number): Promise<number> {
+  const stream = new DecompressionStream('deflate-raw');
+  const writer = stream.writable.getWriter();
+  const reader = stream.readable.getReader();
+  // Small slices keep the output of a single write bounded, so a high ratio
+  // entry is abandoned close to the limit instead of being fully inflated.
+  const feeding = (async () => {
+    for (let offset = 0; offset < data.length; offset += INFLATE_SLICE_SIZE) {
+      await writer.write(data.slice(offset, offset + INFLATE_SLICE_SIZE));
+    }
+    await writer.close();
+  })();
+  feeding.catch(() => {});
+
+  let size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > limit) return size;
+    }
+    await feeding;
+    return size;
+  } catch {
+    throw new DocumentRejectedError('Archive contains a corrupt compressed entry');
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+}
+
+/**
+ * Walks the zip central directory and inflates every entry, refusing the
+ * archive before a parser sees it if the real uncompressed total is over the
+ * limit. Declared sizes are not trusted: xlsx pre-allocates the local header's
+ * size and both xlsx and JSZip inflate whatever the stream actually holds.
+ * Returns the entry names.
+ */
+async function assertZipWithinLimits(bytes: Uint8Array): Promise<string[]> {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const invalid = () => new DocumentRejectedError('Unsupported or malformed archive');
+
+  const eocd = findEndOfCentralDirectory(bytes, view);
+  if (eocd < 0 || eocd + 22 > bytes.length) throw invalid();
+
+  const diskNumber = view.getUint16(eocd + 4, true);
+  const centralDirectoryDisk = view.getUint16(eocd + 6, true);
+  const entriesOnDisk = view.getUint16(eocd + 8, true);
+  const totalEntries = view.getUint16(eocd + 10, true);
+  const centralDirectorySize = view.getUint32(eocd + 12, true);
+  const centralDirectoryOffset = view.getUint32(eocd + 16, true);
+
+  if (diskNumber !== 0 || centralDirectoryDisk !== 0 || entriesOnDisk !== totalEntries) throw invalid();
+  if (centralDirectoryOffset + centralDirectorySize !== eocd) throw invalid();
+  if (totalEntries > MAX_ZIP_ENTRIES) {
+    throw new DocumentRejectedError(`Archive has more than ${MAX_ZIP_ENTRIES} entries`);
+  }
+
+  const names: string[] = [];
+  const decoder = new TextDecoder();
+  let declaredTotal = 0;
+  let position = centralDirectoryOffset;
+
+  for (let entry = 0; entry < totalEntries; entry++) {
+    if (position + 46 > eocd || view.getUint32(position, true) !== ZIP_CENTRAL_HEADER) throw invalid();
+    const flags = view.getUint16(position + 8, true);
+    const method = view.getUint16(position + 10, true);
+    const compressedSize = view.getUint32(position + 20, true);
+    const uncompressedSize = view.getUint32(position + 24, true);
+    const nameLength = view.getUint16(position + 28, true);
+    const extraLength = view.getUint16(position + 30, true);
+    const commentLength = view.getUint16(position + 32, true);
+    const localOffset = view.getUint32(position + 42, true);
+    const nameEnd = position + 46 + nameLength;
+    if (nameEnd > eocd) throw invalid();
+    names.push(decoder.decode(bytes.subarray(position + 46, nameEnd)));
+    position = nameEnd + extraLength + commentLength;
+    if (position > eocd) throw invalid();
+
+    if (flags & 0x1) throw new DocumentRejectedError('Encrypted archives are not supported');
+    if (method !== 0 && method !== 8) throw invalid();
+
+    if (localOffset + 30 > centralDirectoryOffset || view.getUint32(localOffset, true) !== ZIP_LOCAL_HEADER) {
+      throw invalid();
+    }
+    const localFlags = view.getUint16(localOffset + 6, true);
+    const localMethod = view.getUint16(localOffset + 8, true);
+    const localCompressedSize = view.getUint32(localOffset + 18, true);
+    const localUncompressedSize = view.getUint32(localOffset + 22, true);
+    const dataStart = localOffset + 30 + view.getUint16(localOffset + 26, true) + view.getUint16(localOffset + 28, true);
+    const dataEnd = dataStart + compressedSize;
+    if (dataEnd > centralDirectoryOffset || localMethod !== method) throw invalid();
+
+    // With a data descriptor (bit 3) the local sizes may be zero
+    const deferredSizes = (localFlags & 0x8) !== 0;
+    const sizesMatch = localCompressedSize === compressedSize && localUncompressedSize === uncompressedSize;
+    const sizesDeferred = deferredSizes && localCompressedSize === 0 && localUncompressedSize === 0;
+    if (!sizesMatch && !sizesDeferred) throw invalid();
+
+    declaredTotal += uncompressedSize;
+    if (declaredTotal > MAX_UNCOMPRESSED_SIZE) {
+      throw new DocumentRejectedError(`Archive expands beyond ${MAX_UNCOMPRESSED_SIZE} bytes`);
+    }
+
+    // The declared total is capped above, so stopping each entry just past
+    // its declared size bounds the real output by the same limit
+    const actualSize = method === 0
+      ? compressedSize
+      : await inflatedSize(bytes.subarray(dataStart, dataEnd), uncompressedSize);
+    if (actualSize !== uncompressedSize) throw invalid();
+  }
+
+  if (position !== eocd) throw invalid();
+  return names;
+}
+
+function textLimitError(): DocumentRejectedError {
+  return new DocumentRejectedError(`Extracted text exceeds limit of ${MAX_STORED_TEXT_CHARS} characters`);
+}
+
 // Simplified text extraction functions with dynamic imports
 async function extractTextFromPDF(arrayBuffer: ArrayBuffer): Promise<string> {
   const { default: pdfParse } = await import('npm:pdf-parse');
@@ -76,18 +225,105 @@ async function extractTextFromPDF(arrayBuffer: ArrayBuffer): Promise<string> {
 }
 
 async function extractTextFromDOCX(arrayBuffer: ArrayBuffer): Promise<string> {
+  const bytes = new Uint8Array(arrayBuffer);
+  if (!startsWith(bytes, ZIP_MAGIC)) {
+    throw new DocumentRejectedError('Unsupported Word format');
+  }
+  await assertZipWithinLimits(bytes);
+
   const { default: mammoth } = await import('npm:mammoth');
   const result = await mammoth.extractRawText({ arrayBuffer });
   return result.value;
 }
 
+function csvField(XLSX: any, cell: any): string {
+  if (!cell) return '';
+  let text: string;
+  if (cell.v != null) text = String(XLSX.utils.format_cell(cell));
+  else if (cell.f != null && !cell.F) text = `=${cell.f}`;
+  else return '';
+  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+// xlsx picks its parser from the file contents, not the extension. Its ODS
+// and Numbers readers expand repeated cells during parsing, so only OOXML
+// workbooks and legacy BIFF (.xls) files are handed to it.
+async function assertSupportedSpreadsheet(bytes: Uint8Array): Promise<void> {
+  if (startsWith(bytes, ZIP_MAGIC)) {
+    const names = (await assertZipWithinLimits(bytes))
+      .map(name => name.replace(/\\/g, '/').replace(/^\/+/, '').toLowerCase());
+    const basenames = names.map(name => name.slice(name.lastIndexOf('/') + 1));
+    const foreignPackage = basenames.some(name =>
+      name === 'manifest.xml' || name === 'objectdata.xml' || name.endsWith('.iwa')
+    );
+    if (foreignPackage || !names.includes('[content_types].xml')) {
+      throw new DocumentRejectedError('Unsupported spreadsheet format');
+    }
+    return;
+  }
+  const isBiff = startsWith(bytes, CFB_MAGIC) || (bytes[0] === 0x09 && bytes[1] <= 0x08);
+  if (!isBiff) {
+    throw new DocumentRejectedError('Unsupported spreadsheet format');
+  }
+}
+
 async function extractTextFromSpreadsheet(arrayBuffer: ArrayBuffer): Promise<string> {
+  const bytes = new Uint8Array(arrayBuffer);
+  await assertSupportedSpreadsheet(bytes);
+
   const { default: XLSX } = await import('npm:xlsx');
-  const workbook = XLSX.read(new Uint8Array(arrayBuffer));
-  return workbook.SheetNames.map(name => {
+  const workbook = XLSX.read(bytes);
+
+  // The CSV walks every cell in each sheet's declared range, which a tiny
+  // file can set to the whole grid, so size it before generating anything
+  const sheets = workbook.SheetNames.map((name: string) => {
     const sheet = workbook.Sheets[name];
-    return `Sheet ${name}:\n${XLSX.utils.sheet_to_csv(sheet)}`;
-  }).join('\n\n');
+    const ref = sheet?.['!ref'];
+    const range = ref ? XLSX.utils.decode_range(ref) : null;
+    return { name, sheet, range };
+  });
+  let cellCount = 0;
+  for (const { range } of sheets) {
+    if (!range) continue;
+    const rows = range.e.r - range.s.r + 1;
+    const cols = range.e.c - range.s.c + 1;
+    if (!Number.isSafeInteger(rows) || !Number.isSafeInteger(cols)) {
+      throw new DocumentRejectedError('Spreadsheet has an invalid range');
+    }
+    cellCount += Math.max(0, rows) * Math.max(0, cols);
+  }
+  if (cellCount > MAX_SPREADSHEET_CELLS) {
+    throw new DocumentRejectedError(`Spreadsheet exceeds limit of ${MAX_SPREADSHEET_CELLS} cells`);
+  }
+
+  // Many cells can reference one large shared string, so the length is
+  // checked per cell rather than after the text is assembled
+  const parts: string[] = [];
+  let length = 0;
+  const append = (part: string) => {
+    length += part.length;
+    if (length > MAX_STORED_TEXT_CHARS) throw textLimitError();
+    parts.push(part);
+  };
+
+  sheets.forEach(({ name, sheet, range }: { name: string; sheet: any; range: any }, index: number) => {
+    append(`${index > 0 ? '\n\n' : ''}Sheet ${name}:\n`);
+    if (!range) return;
+    const dense = Array.isArray(sheet);
+    for (let r = range.s.r; r <= range.e.r; r++) {
+      const fields: string[] = [];
+      for (let c = range.s.c; c <= range.e.c; c++) {
+        const cell = dense ? sheet[r]?.[c] : sheet[XLSX.utils.encode_cell({ r, c })];
+        const field = csvField(XLSX, cell);
+        length += field.length + 1;
+        if (length > MAX_STORED_TEXT_CHARS) throw textLimitError();
+        fields.push(field);
+      }
+      parts.push(`${r > range.s.r ? '\n' : ''}${fields.join(',')}`);
+    }
+  });
+
+  return parts.join('');
 }
 
 async function processDocument(queueItem: QueueItem, supabase: any): Promise<void> {
@@ -163,6 +399,10 @@ async function processDocument(queueItem: QueueItem, supabase: any): Promise<voi
         throw new Error(`Unsupported file type: ${fileType}`);
     }
 
+    if (text.length > MAX_STORED_TEXT_CHARS) {
+      throw textLimitError();
+    }
+
     // Update document with extracted text
     const { error: updateError } = await supabase
       .from(table)
@@ -198,7 +438,9 @@ async function processDocument(queueItem: QueueItem, supabase: any): Promise<voi
     console.error(`Error processing document ${document_id}:`, error);
 
     // Increment attempts and update status
-    const newStatus = queueItem.attempts + 1 >= MAX_RETRIES ? 'failed' : 'pending';
+    const newStatus = error instanceof DocumentRejectedError || queueItem.attempts + 1 >= MAX_RETRIES
+      ? 'failed'
+      : 'pending';
     
     await supabase
       .from('document_processing_queue')

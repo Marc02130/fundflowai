@@ -114,11 +114,16 @@ POST /functions/v1/extract-text
 - Verify trigger functions
 
 ## Limitations
-- Maximum file size: 50MB
+- Maximum file size: 10MB
+- Maximum uncompressed size of a .docx/.xlsx archive: 50MB
+- Maximum spreadsheet size: 200,000 cells across all sheets
+- Maximum extracted text: 500,000 characters
+- Files over a limit, or spreadsheets in a format other than OOXML (.xlsx) or
+  BIFF (.xls), fail immediately without retries
 - Supported file types:
   - PDF (.pdf)
   - Word (.docx)
-  - Excel (.xlsx)
+  - Excel (.xlsx, .xls)
   - Text (.txt)
 - Processing timeout: 60 seconds
 - Memory constraints of Edge Function environment 
