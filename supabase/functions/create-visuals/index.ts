@@ -302,7 +302,7 @@ Deno.serve(async (request) => {
 
     // Validate user access
     console.log("Validating user access...");
-    const hasAccess = await validateUserAccess(userId, section.grant_application_id);
+    const hasAccess = await validateUserAccess(userId, section.grant_application_id, supabase);
     console.log("User access validation result:", hasAccess);
     if (!hasAccess) {
       console.log("User does not have access");
