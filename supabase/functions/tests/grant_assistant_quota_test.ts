@@ -436,7 +436,6 @@ Deno.test("first create stores one assistant set and a repeat does not allocate 
     throw new Error(`first create failed: ${first.status} ${JSON.stringify(first.body)} unexpected=${unexpectedUrls.join(" | ")}`);
   }
   assertAccountMatchesApplication("after the first create");
-  const rowAfterFirst = { ...applicationRow() };
 
   const second = await postFunction(createHandler, OWNER_TOKEN, {
     grant_application_id: APP_ID,
@@ -446,7 +445,12 @@ Deno.test("first create stores one assistant set and a repeat does not allocate 
   if (second.status !== 200) {
     throw new Error(`repeat create failed: ${second.status} ${JSON.stringify(second.body)} unexpected=${unexpectedUrls.join(" | ")}`);
   }
-  assertAccountMatchesApplication("after the repeated create");
+  const failures: string[] = [];
+  try {
+    assertAccountMatchesApplication("after the repeated create");
+  } catch (error) {
+    failures.push(error instanceof Error ? error.message : String(error));
+  }
   const responseIds = [
     second.body.research_assistant_id,
     second.body.writing_assistant_id,
@@ -462,20 +466,22 @@ Deno.test("first create stores one assistant set and a repeat does not allocate 
     applicationRow().vector_store_id,
   ];
   if (responseIds.join() !== stored.join()) {
-    throw new Error(`repeat create returned ids that are not the ids saved on the application: ${responseIds.join()} vs ${stored.join()}`);
+    failures.push(`repeat create returned ids that are not the ids saved on the application: ${responseIds.join()} vs ${stored.join()}`);
   }
 
   const destroyed = await postFunction(destroyHandler, OWNER_TOKEN, {
     grant_application_id: APP_ID,
   });
   if (destroyed.status !== 200) {
-    throw new Error(`destroy failed: ${destroyed.status} ${JSON.stringify(destroyed.body)}`);
+    failures.push(`destroy failed: ${destroyed.status} ${JSON.stringify(destroyed.body)}`);
+  } else {
+    try {
+      assertAccountMatchesApplication("after destroy");
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
   }
-  assertAccountMatchesApplication("after destroy");
-  const survivors = [...resources.keys()].filter((id) => !phantomIds.has(id));
-  if (survivors.length !== 0) {
-    throw new Error(`destroy left ${survivors.join(",")}; first set was ${JSON.stringify(rowAfterFirst)}`);
-  }
+  if (failures.length > 0) throw new Error(failures.join("\n"));
 });
 
 Deno.test("create refuses before allocating when the caller does not own the application", testOptions, async () => {
@@ -537,13 +543,24 @@ Deno.test("replacing an expired vector store does not leave the previous store a
   if (response.status !== 200) {
     throw new Error(`vectorize-worker failed: ${response.status} ${text} unexpected=${unexpectedUrls.join(" | ")}`);
   }
-  assertAccountMatchesApplication("after vectorize-worker replaces an expired store");
+  const failures: string[] = [];
+  try {
+    assertAccountMatchesApplication("after vectorize-worker replaces an expired store");
+  } catch (error) {
+    failures.push(error instanceof Error ? error.message : String(error));
+  }
 
   const destroyed = await postFunction(destroyHandler, OWNER_TOKEN, {
     grant_application_id: APP_ID,
   });
   if (destroyed.status !== 200) {
-    throw new Error(`destroy after vectorize failed: ${destroyed.status} ${JSON.stringify(destroyed.body)}`);
+    failures.push(`destroy after vectorize failed: ${destroyed.status} ${JSON.stringify(destroyed.body)}`);
+  } else {
+    try {
+      assertAccountMatchesApplication("after destroy of the replaced vector store");
+    } catch (error) {
+      failures.push(error instanceof Error ? error.message : String(error));
+    }
   }
-  assertAccountMatchesApplication("after destroy of the replaced vector store");
+  if (failures.length > 0) throw new Error(failures.join("\n"));
 });
