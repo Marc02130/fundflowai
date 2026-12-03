@@ -40,13 +40,14 @@ Handles authentication and access validation.
 
 - **Key Functions:**
   - `validateUserSession`: Validates user session tokens. Verifies JWT tokens against Supabase auth and ensures the session is active and valid.
-  - `validateUserAccess`: Checks user access to grant applications. Implements row-level security by verifying the user has proper permissions for the requested grant.
+  - `validateUserAccess`: Checks that the user owns a grant application. Throws an `auth/error` (HTTP 403) when they do not, so a denial cannot be ignored.
+  - `getOwnedApplication`: Loads the requested columns of a grant application filtered by both its id and the caller's user id, throwing when there is no such row. Act on the returned row instead of re-reading the application by id.
 - **Usage:**
   ```typescript
-  import { validateUserSession, validateUserAccess } from '../shared/auth.ts';
+  import { validateUserSession, getOwnedApplication } from '../shared/auth.ts';
   
   const userId = await validateUserSession(authHeader);
-  const hasAccess = await validateUserAccess(userId, grantId);
+  const application = await getOwnedApplication(userId, grantId, 'id, openai_thread_id', callerClient);
   ```
 
 ### `db.ts`

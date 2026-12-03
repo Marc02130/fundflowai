@@ -8,7 +8,7 @@
  */
 
 import { createClient } from '@supabase/supabase-js'
-import { validateUserSession, validateUserAccess } from 'auth'
+import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
 import { assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, type AssistantCreateParams, type Message } from 'openai_assistant'
 
@@ -40,36 +40,28 @@ interface RequestBody {
   };
 }
 
+interface OwnedApplication {
+  id: string;
+  research_assistant_id: string | null;
+  vector_store_id: string | null;
+  openai_thread_id: string | null;
+}
+
 interface HandlerContext {
   userId: string;
   body: RequestBody;
+  application: OwnedApplication;
 }
 
 // Main handler function that processes the validated request
 async function handleRequest(context: HandlerContext): Promise<Response> {
-  const { userId, body } = context;
+  const { userId, body, application } = context;
   console.log('Processing request for user:', userId);
 
   try {
     // Initialize research if requested
     if (body.initialize && body.context) {
       console.log('Initializing research...');
-      
-      // Get application data with existing assistant and vector store
-      const { data: application, error: appError } = await supabase
-        .from('grant_applications')
-        .select(`
-          id, 
-          research_assistant_id,
-          vector_store_id,
-          openai_thread_id
-        `)
-        .eq('id', body.application_id)
-        .single();
-
-      if (appError) {
-        throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to fetch application', appError);
-      }
 
       // Verify we have the required resources
       if (!application.research_assistant_id) {
@@ -93,7 +85,8 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
           .update({
             openai_thread_id: threadId
           })
-          .eq('id', body.application_id);
+          .eq('id', application.id)
+          .eq('user_id', userId);
           
         if (updateError) {
           throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to update thread ID', updateError);
@@ -121,7 +114,7 @@ ${body.context.description}`;
         const { error: insertError } = await supabase
           .from('grant_application_deep_research')
           .insert({
-            grant_application_id: body.application_id,
+            grant_application_id: application.id,
             content: response,
             interaction_type: 'ai_output',
             created_at: new Date().toISOString(),
@@ -139,7 +132,8 @@ ${body.context.description}`;
             research_status: 'in_progress',
             deep_research_prompt: body.context.description
           })
-          .eq('id', body.application_id);
+          .eq('id', application.id)
+          .eq('user_id', userId);
 
         if (statusError) {
           console.error('Error updating research status:', statusError);
@@ -167,18 +161,9 @@ ${body.context.description}`;
     if (!body.initialize) {
       console.log('Processing interactive research');
 
-      // Get application data
-      const { data: appData, error: appError } = await supabase
-        .from('grant_applications')
-        .select('openai_thread_id, research_assistant_id')
-        .eq('id', body.application_id)
-        .single();
-
-      if (appError) {
-        throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to get application data', appError);
-      }
-
-      if (!appData.openai_thread_id || !appData.research_assistant_id) {
+      const threadId = application.openai_thread_id;
+      const assistantId = application.research_assistant_id;
+      if (!threadId || !assistantId) {
         throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'Research not initialized');
       }
 
@@ -186,7 +171,7 @@ ${body.context.description}`;
       const { data: latestInteraction, error: interactionError } = await supabase
         .from('grant_application_deep_research')
         .select('*')
-        .eq('grant_application_id', body.application_id)
+        .eq('grant_application_id', application.id)
         .order('created_at', { ascending: false })
         .limit(1)
         .single();
@@ -201,13 +186,13 @@ ${body.context.description}`;
 
       try {
         // Send user's message to the thread
-        await addMessage(appData.openai_thread_id, latestInteraction.content);
+        await addMessage(threadId, latestInteraction.content);
         
         // Run the assistant
-        await runAssistant(appData.openai_thread_id, appData.research_assistant_id);
+        await runAssistant(threadId, assistantId);
 
         // Get assistant's response
-        const messages = await getMessages(appData.openai_thread_id, { limit: 1, order: 'desc' });
+        const messages = await getMessages(threadId, { limit: 1, order: 'desc' });
         const assistantMessage = messages.find((m: Message) => m.role === 'assistant');
         
         if (assistantMessage && assistantMessage.content[0].type === 'text') {
@@ -218,7 +203,7 @@ ${body.context.description}`;
           const { error: insertError } = await supabase
             .from('grant_application_deep_research')
             .insert({
-              grant_application_id: body.application_id,
+              grant_application_id: application.id,
               content: response,
               interaction_type: 'ai_response',
               created_at: new Date().toISOString(),
@@ -299,12 +284,25 @@ Deno.serve(async (req) => {
       throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'No application ID provided');
     }
 
-    // Validate user session and access
+    // Validate user session and load the application only if the caller owns it
     const userId = await validateUserSession(authHeader);
-    await validateUserAccess(userId, body.application_id);
+    const callerClient = createClient(
+      Deno.env.get('SUPABASE_URL') ?? '',
+      Deno.env.get('SUPABASE_ANON_KEY') ?? '',
+      {
+        global: { headers: { Authorization: authHeader } },
+        auth: { persistSession: false }
+      }
+    );
+    const application = await getOwnedApplication<OwnedApplication>(
+      userId,
+      body.application_id,
+      'id, research_assistant_id, vector_store_id, openai_thread_id',
+      callerClient
+    );
 
     // Process the request with validated data
-    return await handleRequest({ userId, body });
+    return await handleRequest({ userId, body, application });
 
   } catch (error) {
     console.error('Error in deep-research function:', error);
