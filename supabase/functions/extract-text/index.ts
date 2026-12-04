@@ -163,6 +163,12 @@ async function processDocument(queueItem: QueueItem, supabase: any): Promise<voi
         throw new Error(`Unsupported file type: ${fileType}`);
     }
 
+    // Compressed formats can expand past the file size; extracted_text is
+    // held to the same limit by a CHECK constraint
+    if (new TextEncoder().encode(text).length > MAX_FILE_SIZE) {
+      throw new Error(`Extracted text exceeds limit of ${MAX_FILE_SIZE} bytes`);
+    }
+
     // Update document with extracted text
     const { error: updateError } = await supabase
       .from(table)

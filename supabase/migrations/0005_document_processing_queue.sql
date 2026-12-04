@@ -35,6 +35,17 @@ ADD COLUMN IF NOT EXISTS extracted_text text;
 ALTER TABLE public.grant_application_section_documents
 ADD COLUMN IF NOT EXISTS extracted_text text;
 
+-- Owners can write extracted_text through the Data API, and the vectorize
+-- worker embeds whatever is stored. Cap it at MAX_FILE_SIZE from the
+-- extract-text function so it never exceeds what a permitted upload yields.
+ALTER TABLE public.grant_application_documents
+ADD CONSTRAINT grant_application_documents_extracted_text_size
+CHECK (octet_length(extracted_text) <= 10485760);
+
+ALTER TABLE public.grant_application_section_documents
+ADD CONSTRAINT grant_application_section_documents_extracted_text_size
+CHECK (octet_length(extracted_text) <= 10485760);
+
 -- Create enums for document types and processing status
 CREATE TYPE document_type AS ENUM ('application', 'section');
 CREATE TYPE processing_status AS ENUM (
@@ -169,33 +180,16 @@ DECLARE
   payload jsonb;
   request_id bigint;
   response record;
-  v_extracted_text text;
 BEGIN
-  -- Update status to vectorizing
-  UPDATE document_processing_queue
-  SET status = 'vectorizing',
-      updated_at = NOW()
-  WHERE id = NEW.id;
-
-  -- Get the extracted text based on document type
-  IF NEW.document_type = 'application' THEN
-    SELECT extracted_text INTO v_extracted_text
-    FROM grant_application_documents
-    WHERE id = NEW.document_id;
-  ELSE
-    SELECT extracted_text INTO v_extracted_text
-    FROM grant_application_section_documents
-    WHERE id = NEW.document_id;
-  END IF;
-
+  -- The row stays 'extracted'. The worker claims it by moving it from
+  -- 'extracted' to 'vectorizing', so only rows extract-text finished are run.
   edge_function_url := 'https://lzzqttfkqbskoqxwpair.functions.supabase.co/vectorize-worker';
   
   payload := jsonb_build_object(
     'type', 'DOCUMENT_EXTRACTED',
     'document_id', NEW.document_id,
     'document_type', NEW.document_type,
-    'status', 'vectorizing',
-    'extracted_text', v_extracted_text
+    'status', NEW.status
   );
 
   SELECT net.http_post(
@@ -232,7 +226,8 @@ BEGIN
     UPDATE document_processing_queue
     SET status = 'failed',
         error = COALESCE(response.error_msg, 'HTTP ' || response.status_code)
-    WHERE id = NEW.id;
+    WHERE id = NEW.id
+      AND status = 'extracted';
   END IF;
 
   RETURN NEW;
@@ -329,7 +324,37 @@ BEGIN
 END;
 $$;
 
+-- Data API callers may only enqueue a document for extraction. The worker
+-- picks rows by status and created_at, so those and the other processing
+-- fields are always set here, not taken from the request.
+CREATE OR REPLACE FUNCTION enforce_client_queue_insert()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF current_user NOT IN ('anon', 'authenticated') THEN
+    RETURN NEW;
+  END IF;
+
+  NEW.status := 'pending';
+  NEW.attempts := 0;
+  NEW.error := NULL;
+  NEW.created_at := NOW();
+  NEW.updated_at := NOW();
+  RETURN NEW;
+END;
+$$;
+
 -- Create triggers
+DROP TRIGGER IF EXISTS enforce_client_queue_insert
+  ON document_processing_queue;
+
+CREATE TRIGGER enforce_client_queue_insert
+  BEFORE INSERT ON document_processing_queue
+  FOR EACH ROW
+  EXECUTE FUNCTION enforce_client_queue_insert();
+
 DROP TRIGGER IF EXISTS update_document_queue_updated_at
   ON document_processing_queue;
 
@@ -451,19 +476,28 @@ CREATE POLICY "Users can queue their own documents"
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    EXISTS (
-      SELECT 1 FROM grant_application_documents gad
-      JOIN grant_applications ga ON gad.grant_application_id = ga.id
-      WHERE gad.id = document_id
-      AND ga.user_id = auth.uid()
-    )
-    OR
-    EXISTS (
-      SELECT 1 FROM grant_application_section_documents gasd
-      JOIN grant_application_section gas ON gasd.grant_application_section_id = gas.id
-      JOIN grant_applications ga ON gas.grant_application_id = ga.id
-      WHERE gasd.id = document_id
-      AND ga.user_id = auth.uid()
+    status = 'pending'
+    AND (
+      (
+        document_type = 'application'
+        AND EXISTS (
+          SELECT 1 FROM grant_application_documents gad
+          JOIN grant_applications ga ON gad.grant_application_id = ga.id
+          WHERE gad.id = document_id
+          AND ga.user_id = auth.uid()
+        )
+      )
+      OR
+      (
+        document_type = 'section'
+        AND EXISTS (
+          SELECT 1 FROM grant_application_section_documents gasd
+          JOIN grant_application_section gas ON gasd.grant_application_section_id = gas.id
+          JOIN grant_applications ga ON gas.grant_application_id = ga.id
+          WHERE gasd.id = document_id
+          AND ga.user_id = auth.uid()
+        )
+      )
     )
   );
 
