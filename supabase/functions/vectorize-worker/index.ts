@@ -22,6 +22,10 @@ const CHUNK_OVERLAP = 200; // Overlap between chunks for context
 const MAX_EMBEDDING_CHUNKS = 32;
 // A claim older than this is treated as abandoned (well beyond the edge function wall-clock limit)
 const CLAIM_LEASE_MS = 15 * 60 * 1000;
+// Same as MAX_FILE_SIZE in extract-text and the extracted_text CHECK constraints
+const MAX_EXTRACTED_TEXT_BYTES = 10 * 1024 * 1024;
+
+class OversizedTextError extends Error {}
 
 // Initialize clients
 const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -295,6 +299,12 @@ async function processDocument(queueItem: QueueItem): Promise<boolean> {
       throw new Error('No extracted text found for document');
     }
 
+    if (new TextEncoder().encode(doc.extracted_text).length > MAX_EXTRACTED_TEXT_BYTES) {
+      throw new OversizedTextError(
+        `Extracted text exceeds limit of ${MAX_EXTRACTED_TEXT_BYTES} bytes`
+      );
+    }
+
     console.log(`Generating embeddings for document ${document_id}`);
 
     // Generate embeddings for each chunk
@@ -385,7 +395,9 @@ async function processDocument(queueItem: QueueItem): Promise<boolean> {
     console.error(`Error processing document ${document_id}:`, error);
 
     // Increment attempts and update status
-    const newStatus = queueItem.attempts + 1 >= MAX_RETRIES ? 'failed' : 'pending';
+    const newStatus = error instanceof OversizedTextError || queueItem.attempts + 1 >= MAX_RETRIES
+      ? 'failed'
+      : 'pending';
     
     await supabase
       .from('document_processing_queue')
@@ -445,18 +457,38 @@ Deno.serve(async (req: Request) => {
   }
 
   try {
-    // Get documents ready for vectorization from queue
-    const { data: queueItems, error: queueError } = await supabase
+    // Documents become ready when extract-text moves them to 'extracted'
+    const { data: candidates, error: queueError } = await supabase
       .from('document_processing_queue')
-      .select('*')
-      .eq('status', 'vectorizing')
+      .select('id')
+      .eq('status', 'extracted')
       .lt('attempts', MAX_RETRIES)
       .order('created_at')
       .limit(BATCH_SIZE);
 
     if (queueError) throw queueError;
 
-    if (!queueItems?.length) {
+    // Claim each row by moving it from 'extracted' to 'vectorizing' and work
+    // only on the row the claim returned; a row already taken is skipped.
+    const queueItems: QueueItem[] = [];
+    for (const { id } of candidates ?? []) {
+      const { data: claimed, error: claimError } = await supabase
+        .from('document_processing_queue')
+        .update({ status: 'vectorizing', updated_at: new Date().toISOString() })
+        .eq('id', id)
+        .eq('status', 'extracted')
+        .lt('attempts', MAX_RETRIES)
+        .select('*')
+        .maybeSingle();
+
+      if (claimError) {
+        console.error(`Error claiming queue item ${id}:`, claimError);
+        continue;
+      }
+      if (claimed) queueItems.push(claimed as QueueItem);
+    }
+
+    if (!queueItems.length) {
       return new Response(
         JSON.stringify({ message: 'No documents ready for vectorization' }),
         { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
