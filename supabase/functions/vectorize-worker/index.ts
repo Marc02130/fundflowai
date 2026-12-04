@@ -20,6 +20,8 @@ const CHUNK_SIZE = 4000; // ~4k tokens for text-embedding-ada-002
 const CHUNK_OVERLAP = 200; // Overlap between chunks for context
 // Each chunk costs an embedding call, a vector row and an assistant file upload
 const MAX_EMBEDDING_CHUNKS = 32;
+// A claim older than this is treated as abandoned (well beyond the edge function wall-clock limit)
+const CLAIM_LEASE_MS = 15 * 60 * 1000;
 
 // Initialize clients
 const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -43,6 +45,92 @@ interface Document {
   extracted_text: string;
   grant_application_id?: string;
   grant_application_section_id?: string;
+}
+
+async function sha256(value: string): Promise<Uint8Array> {
+  return new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value)));
+}
+
+/**
+ * The functions gateway admits any token signed with the project JWT secret,
+ * including the public anon key and user sessions. This worker reads the queue
+ * with the service role, so only the database trigger, which sends the service
+ * role key, may invoke it.
+ */
+async function isServiceRoleRequest(req: Request): Promise<boolean> {
+  if (!supabaseServiceKey) return false;
+  const match = /^Bearer\s+(\S+)\s*$/i.exec(req.headers.get('Authorization') ?? '');
+  if (!match) return false;
+  const [given, expected] = await Promise.all([sha256(match[1]), sha256(supabaseServiceKey)]);
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= given[i] ^ expected[i];
+  return diff === 0;
+}
+
+function documentTableFor(documentType: QueueItem['document_type']): string {
+  return documentType === 'application'
+    ? 'grant_application_documents'
+    : 'grant_application_section_documents';
+}
+
+/**
+ * Atomically marks the document as being vectorized by this invocation and
+ * returns the claimed row. Returns null when another invocation holds the
+ * claim, the document is already vectorized, or it does not exist. Callers
+ * must embed only the row returned here.
+ */
+async function claimDocument(queueItem: QueueItem): Promise<Document | null> {
+  const table = documentTableFor(queueItem.document_type);
+  const columns = queueItem.document_type === 'application'
+    ? 'id, extracted_text, grant_application_id'
+    : 'id, extracted_text, grant_application_section_id';
+  const leaseExpiredBefore = new Date(Date.now() - CLAIM_LEASE_MS).toISOString();
+
+  const { data, error } = await supabase
+    .from(table)
+    .update({
+      vectorization_status: 'vectorizing',
+      vectorization_error: null,
+      last_vectorized_at: new Date().toISOString()
+    })
+    .eq('id', queueItem.document_id)
+    .or(
+      'vectorization_status.is.null,' +
+      'vectorization_status.in.(pending,extracted),' +
+      `and(vectorization_status.eq.vectorizing,last_vectorized_at.lt."${leaseExpiredBefore}")`
+    )
+    .select(columns);
+
+  if (error) throw error;
+  return (data?.[0] as Document | undefined) ?? null;
+}
+
+/**
+ * Settles queue rows whose document could not be claimed so they do not keep
+ * occupying batch slots. Rows held by another invocation are left alone.
+ */
+async function settleUnclaimed(queueItem: QueueItem): Promise<void> {
+  const { data: doc, error } = await supabase
+    .from(documentTableFor(queueItem.document_type))
+    .select('id, vectorization_status')
+    .eq('id', queueItem.document_id)
+    .maybeSingle();
+
+  if (error) throw error;
+
+  let update: Record<string, unknown> | null = null;
+  if (!doc) {
+    update = { status: 'failed', error: 'Document not found' };
+  } else if (doc.vectorization_status === 'completed') {
+    update = { status: 'completed', error: null };
+  }
+  if (!update) return;
+
+  await supabase
+    .from('document_processing_queue')
+    .update({ ...update, updated_at: new Date().toISOString() })
+    .eq('id', queueItem.id)
+    .eq('status', 'vectorizing');
 }
 
 async function generateEmbedding(text: string): Promise<Array<{text: string, vector: number[]}>> {
@@ -185,30 +273,24 @@ async function addChunksToOpenAIVectorStore(
   return vectorStoreId;
 }
 
-async function processDocument(queueItem: QueueItem): Promise<void> {
+async function processDocument(queueItem: QueueItem): Promise<boolean> {
   const { document_id, document_type } = queueItem;
-  
+  const table = documentTableFor(document_type);
+
+  let doc: Document | null;
   try {
-    // Get document with extracted text
-    const table = document_type === 'application' 
-      ? 'grant_application_documents' 
-      : 'grant_application_section_documents';
-    
-    // Select appropriate columns based on document type
-    const columns = document_type === 'application'
-      ? 'id, extracted_text, grant_application_id'
-      : 'id, extracted_text, grant_application_section_id';
-    
-    const { data: doc, error: docError } = await supabase
-      .from(table)
-      .select(columns)
-      .eq('id', document_id)
-      .single();
-
-    if (docError || !doc) {
-      throw new Error(`Document not found: ${docError?.message}`);
+    doc = await claimDocument(queueItem);
+    if (!doc) {
+      console.log(`Document ${document_id} is not claimable, skipping`);
+      await settleUnclaimed(queueItem);
+      return false;
     }
+  } catch (claimError) {
+    console.error(`Error claiming document ${document_id}:`, claimError);
+    return false;
+  }
 
+  try {
     if (!doc.extracted_text) {
       throw new Error('No extracted text found for document');
     }
@@ -272,7 +354,8 @@ async function processDocument(queueItem: QueueItem): Promise<void> {
         vectorization_error: null,
         last_vectorized_at: new Date().toISOString()
       })
-      .eq('id', document_id);
+      .eq('id', document_id)
+      .eq('vectorization_status', 'vectorizing');
 
     if (updateError) throw updateError;
 
@@ -284,7 +367,8 @@ async function processDocument(queueItem: QueueItem): Promise<void> {
         error: null,
         updated_at: new Date().toISOString()
       })
-      .eq('id', queueItem.id);
+      .eq('id', queueItem.id)
+      .eq('status', 'vectorizing');
 
     // Log success
     await supabase.rpc('log_processing_event', {
@@ -311,21 +395,19 @@ async function processDocument(queueItem: QueueItem): Promise<void> {
         error: error instanceof Error ? error.message : 'Unknown error',
         updated_at: new Date().toISOString()
       })
-      .eq('id', queueItem.id);
+      .eq('id', queueItem.id)
+      .eq('status', 'vectorizing');
 
     // Update document status if max retries reached
     if (newStatus === 'failed') {
-      const table = document_type === 'application'
-        ? 'grant_application_documents'
-        : 'grant_application_section_documents';
-
       await supabase
         .from(table)
         .update({
           vectorization_status: 'failed',
           vectorization_error: error instanceof Error ? error.message : 'Unknown error'
         })
-        .eq('id', document_id);
+        .eq('id', document_id)
+        .eq('vectorization_status', 'vectorizing');
     }
 
     // Log error
@@ -339,6 +421,7 @@ async function processDocument(queueItem: QueueItem): Promise<void> {
       }
     });
   }
+  return true;
 }
 
 // Edge Function handler
@@ -352,6 +435,13 @@ Deno.serve(async (req: Request) => {
   // Handle CORS preflight
   if (req.method === 'OPTIONS') {
     return new Response(null, { headers: corsHeaders });
+  }
+
+  if (!(await isServiceRoleRequest(req))) {
+    return new Response(
+      JSON.stringify({ error: 'Unauthorized' }),
+      { status: 401, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+    );
   }
 
   try {
@@ -376,12 +466,12 @@ Deno.serve(async (req: Request) => {
     console.log(`Processing ${queueItems.length} documents for vectorization`);
 
     // Process each document in the batch
-    await Promise.all(queueItems.map(processDocument));
+    const claimed = await Promise.all(queueItems.map(processDocument));
 
     return new Response(
       JSON.stringify({ 
         message: 'Vector generation completed',
-        processed: queueItems.length
+        processed: claimed.filter(Boolean).length
       }),
       { headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
     );

@@ -17,6 +17,11 @@ The Vectorize Worker Edge Function is a Supabase Edge Function that handles docu
 POST /functions/v1/vectorize-worker
 ```
 
+### Authorization
+Only the `notify_vectorize_function` database trigger may call this function. The request must carry `Authorization: Bearer <service role key>`, which must match the function's `SUPABASE_SERVICE_ROLE_KEY` environment variable and the `service_role_key` entry in `private.config`. Any other token, including the anon key or a user session, is rejected with `401` before the queue is read.
+
+Each document is claimed with a single conditional update of its `vectorization_status` (`pending`/`extracted` to `vectorizing`). The worker embeds only a document it claimed, so overlapping invocations do not embed or upload the same document twice. A claim older than 15 minutes is treated as abandoned and can be reclaimed.
+
 ### Request Format
 ```json
 {
@@ -66,7 +71,7 @@ POST /functions/v1/vectorize-worker
 
 ## Environment Variables
 - `SUPABASE_URL`: Supabase project URL
-- `SUPABASE_ANON_KEY`: Supabase anonymous key
+- `SUPABASE_SERVICE_ROLE_KEY`: Supabase service role key, used for database access and to authorize callers
 - `OPENAI_API_KEY`: OpenAI API key
 - `OPENAI_MODEL`: text-embedding-ada-002
 
