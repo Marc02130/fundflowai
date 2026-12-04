@@ -117,4 +117,4 @@ POST /functions/v1/vectorize-worker
 - Vector dimension: 1536
 - Processing timeout: 60 seconds
 - Memory constraints of Edge Function environment
-- Maximum chunks per document: 100 
+- Maximum chunks per document: 32 (text past the 32nd chunk is not embedded)

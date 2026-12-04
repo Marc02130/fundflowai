@@ -18,6 +18,8 @@ const BATCH_SIZE = 5;
 const MAX_RETRIES = 3;
 const CHUNK_SIZE = 4000; // ~4k tokens for text-embedding-ada-002
 const CHUNK_OVERLAP = 200; // Overlap between chunks for context
+// Each chunk costs an embedding call, a vector row and an assistant file upload
+const MAX_EMBEDDING_CHUNKS = 32;
 
 // Initialize clients
 const supabaseUrl = Deno.env.get('SUPABASE_URL') ?? '';
@@ -53,8 +55,9 @@ async function generateEmbedding(text: string): Promise<Array<{text: string, vec
   });
 
   // Split text into chunks
-  const chunks = await splitter.splitText(text);
-  console.log(`Split text into ${chunks.length} chunks`);
+  const allChunks = await splitter.splitText(text);
+  const chunks = allChunks.slice(0, MAX_EMBEDDING_CHUNKS);
+  console.log(`Split text into ${allChunks.length} chunks, embedding ${chunks.length}`);
 
   // Generate embeddings for each chunk
   const embeddings = [];
