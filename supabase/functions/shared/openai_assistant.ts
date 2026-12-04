@@ -340,4 +340,72 @@ export async function deleteThread(threadId: string) {
       `Failed to delete thread: ${error instanceof Error ? error.message : String(error)}`
     );
   }
+}
+
+/**
+ * OpenAI objects to release together.
+ */
+export interface OpenAIResources {
+  assistants?: string[];
+  threads?: string[];
+  vectorStores?: string[];
+}
+
+/**
+ * Deletes every listed OpenAI object, continuing past individual failures.
+ * @param {OpenAIResources} resources - Objects to delete
+ */
+export async function releaseOpenAIResources(resources: OpenAIResources) {
+  await Promise.allSettled([
+    ...(resources.assistants ?? []).map((id) => deleteAssistant(id)),
+    ...(resources.threads ?? []).map((id) => deleteThread(id)),
+    ...(resources.vectorStores ?? []).map((id) => deleteVectorStore(id))
+  ]);
+}
+
+/**
+ * Saves a newly created thread on an application only while the application has no thread.
+ * If another request saved a thread first, the new thread is deleted and the saved one is returned,
+ * so concurrent callers never leave an unreferenced thread on the OpenAI account.
+ * @param {object} db - Supabase client allowed to update grant_applications
+ * @param {string} applicationId - Application to attach the thread to
+ * @param {string} threadId - Thread created by the caller
+ * @param {string} [ownerId] - When set, only an application owned by this user is updated
+ * @returns {Promise<string>} Thread ID stored on the application
+ * @throws {EdgeFunctionError} If the thread cannot be stored or resolved
+ */
+export async function claimApplicationThread(
+  db: { from(table: string): any },
+  applicationId: string,
+  threadId: string,
+  ownerId?: string
+): Promise<string> {
+  let claim = db
+    .from('grant_applications')
+    .update({ openai_thread_id: threadId })
+    .eq('id', applicationId)
+    .is('openai_thread_id', null);
+  if (ownerId) claim = claim.eq('user_id', ownerId);
+  const { data: claimed, error: claimError } = await claim.select('openai_thread_id');
+
+  if (!claimError && claimed && claimed.length > 0) {
+    return threadId;
+  }
+
+  await releaseOpenAIResources({ threads: [threadId] });
+  if (claimError) {
+    throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to save thread on application', claimError);
+  }
+
+  let lookup = db
+    .from('grant_applications')
+    .select('openai_thread_id')
+    .eq('id', applicationId);
+  if (ownerId) lookup = lookup.eq('user_id', ownerId);
+  const { data: current, error: lookupError } = await lookup.maybeSingle();
+
+  if (lookupError || !current?.openai_thread_id) {
+    throw new EdgeFunctionError(ERROR_CODES.NOT_FOUND, 'Application thread could not be resolved', undefined, 404);
+  }
+  return current.openai_thread_id;
 } 

@@ -38,6 +38,14 @@ interface DestroyAssistantsResponse {
   error?: string;
 }
 
+const ASSISTANT_ID_COLUMNS = [
+  'research_assistant_id',
+  'writing_assistant_id',
+  'review_assistant_id',
+  'vector_store_id',
+  'openai_thread_id'
+] as const;
+
 interface HandlerContext {
   userId: string;
   body: DestroyAssistantsRequest;
@@ -155,8 +163,8 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
       }
     }
 
-    // Update grant application record to clear all IDs
-    const { error: updateError } = await supabase
+    // Clear the IDs only if they are still the ones deleted above, so objects saved meanwhile stay referenced
+    let clear = supabase
       .from('grant_applications')
       .update({
         research_assistant_id: null,
@@ -166,10 +174,23 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
         vector_store_expires_at: null,
         openai_thread_id: null
       })
-      .eq('id', grant_application_id);
+      .eq('id', grant_application_id)
+      .eq('user_id', userId);
+    for (const column of ASSISTANT_ID_COLUMNS) {
+      clear = application[column] ? clear.eq(column, application[column]) : clear.is(column, null);
+    }
+    const { data: cleared, error: updateError } = await clear.select('id');
 
     if (updateError) {
       throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to update grant application');
+    }
+    if (!cleared || cleared.length === 0) {
+      throw new EdgeFunctionError(
+        ERROR_CODES.CONFLICT,
+        'Grant application assistants changed during cleanup, please retry',
+        undefined,
+        409
+      );
     }
 
     return new Response(

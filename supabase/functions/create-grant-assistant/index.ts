@@ -9,7 +9,13 @@
 import { createClient } from '@supabase/supabase-js';
 import { validateUserSession, validateUserAccess } from 'auth';
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors';
-import { assistantClient, createAssistant, createThread } from 'openai_assistant';
+import {
+  assistantClient,
+  createAssistant,
+  createThread,
+  releaseOpenAIResources,
+  type OpenAIResources
+} from 'openai_assistant';
 
 // Define CORS headers
 const corsHeaders = {
@@ -42,9 +48,41 @@ interface CreateAssistantResponse {
   error?: string;
 }
 
+type AssistantIds = Omit<CreateAssistantResponse, 'success' | 'error'>;
+
+const ASSISTANT_ID_COLUMNS = [
+  'research_assistant_id',
+  'writing_assistant_id',
+  'review_assistant_id',
+  'openai_thread_id',
+  'vector_store_id'
+] as const;
+
 interface HandlerContext {
   userId: string;
   body: CreateAssistantRequest;
+}
+
+function assistantResponse(ids: AssistantIds): Response {
+  const payload: CreateAssistantResponse = { success: true, ...ids };
+  return new Response(JSON.stringify(payload), {
+    headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+    status: 200
+  });
+}
+
+async function attachVectorStore(assistantIds: string[], vectorStoreId: string): Promise<void> {
+  await Promise.all(
+    assistantIds.map((assistantId) =>
+      assistantClient.beta.assistants.update(assistantId, {
+        tool_resources: {
+          file_search: {
+            vector_store_ids: [vectorStoreId]
+          }
+        }
+      })
+    )
+  );
 }
 
 /**
@@ -236,16 +274,41 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
   try {
     const { grant_application_id, grant_type_id, description } = body;
 
-    // Validate grant application exists and belongs to user
+    // Validate grant application exists and belongs to user, and bind the OpenAI objects it already holds
     const { data: grant, error: grantError } = await supabase
       .from('grant_applications')
-      .select('id, title')
+      .select(`
+        id,
+        title,
+        research_assistant_id,
+        writing_assistant_id,
+        review_assistant_id,
+        openai_thread_id,
+        vector_store_id,
+        vector_store_expires_at
+      `)
       .eq('id', grant_application_id)
       .eq('user_id', userId)
       .single();
 
-    if (grantError) {
+    if (grantError || !grant) {
       throw new EdgeFunctionError(ERROR_CODES.NOT_FOUND, 'Grant application not found or access denied');
+    }
+
+    const hasAssistants = Boolean(
+      grant.research_assistant_id && grant.writing_assistant_id && grant.review_assistant_id
+    );
+
+    // An application holds one assistant set until destroy-grant-assistants releases it
+    if (hasAssistants && grant.openai_thread_id && grant.vector_store_id) {
+      console.log('Grant application already has assistants, reusing them');
+      return assistantResponse({
+        research_assistant_id: grant.research_assistant_id,
+        writing_assistant_id: grant.writing_assistant_id,
+        review_assistant_id: grant.review_assistant_id,
+        openai_thread_id: grant.openai_thread_id,
+        vector_store_id: grant.vector_store_id
+      });
     }
 
     // Get grant type information for specialized instructions
@@ -259,124 +322,128 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
       throw new EdgeFunctionError(ERROR_CODES.NOT_FOUND, 'Grant type not found');
     }
 
-    // Create vector store
-    console.log('Creating shared vector store...');
-    const vectorStore = await assistantClient.vectorStores.create({
-      name: `grant-${grant_application_id}-store`,
-      expires_after: {
-        anchor: "last_active_at",
-        days: 7
+    const storeExpired = Boolean(
+      grant.vector_store_expires_at && new Date(grant.vector_store_expires_at) <= new Date()
+    );
+    const reuseVectorStore = Boolean(grant.vector_store_id) && !storeExpired;
+    const reuseThread = Boolean(grant.openai_thread_id);
+
+    const created: Required<OpenAIResources> = { assistants: [], threads: [], vectorStores: [] };
+    let ids: AssistantIds;
+    let vectorStoreExpiresAt: string | null = grant.vector_store_expires_at;
+
+    try {
+      let vectorStoreId: string = grant.vector_store_id;
+      if (!reuseVectorStore) {
+        console.log('Creating shared vector store...');
+        const vectorStore = await assistantClient.vectorStores.create({
+          name: `grant-${grant.id}-store`,
+          expires_after: {
+            anchor: "last_active_at",
+            days: 7
+          }
+        });
+        created.vectorStores.push(vectorStore.id);
+        vectorStoreId = vectorStore.id;
+        console.log(`Vector store created with ID: ${vectorStore.id}`);
+
+        // Calculate expiration date (7 days from now)
+        const expiresAt = new Date();
+        expiresAt.setDate(expiresAt.getDate() + 7);
+        vectorStoreExpiresAt = expiresAt.toISOString();
       }
-    });
 
-    console.log(`Vector store created with ID: ${vectorStore.id}`);
+      let threadId: string = grant.openai_thread_id;
+      if (!reuseThread) {
+        console.log('Creating shared thread...');
+        const thread = await createThread();
+        created.threads.push(thread.id);
+        threadId = thread.id;
+        console.log(`Shared thread created with ID: ${thread.id}`);
+      }
 
-    // Create a shared thread for all assistants
-    console.log('Creating shared thread...');
-    const thread = await createThread();
-    console.log(`Shared thread created with ID: ${thread.id}`);
-
-    // Create research assistant
-    console.log('Creating research assistant...');
-    const researchAssistant = await createAssistant({
-      name: `Research Assistant: ${grant.title}`,
-      description: `Research assistant for ${grantType.name} grant application`,
-      model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o',
-      tools: [{ type: "file_search" }],
-      instructions: createResearchAssistantInstructions(grantType, description)
-    });
-
-    console.log(`Research assistant created with ID: ${researchAssistant.id}`);
-
-    // Create writing assistant
-    console.log('Creating writing assistant...');
-    const writingAssistant = await createAssistant({
-      name: `Writing Assistant: ${grant.title}`,
-      description: `Writing assistant for ${grantType.name} grant application`,
-      model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o',
-      tools: [{ type: "file_search" }],
-      instructions: createWritingAssistantInstructions(grantType, description)
-    });
-
-    console.log(`Writing assistant created with ID: ${writingAssistant.id}`);
-
-    // Create review assistant
-    console.log('Creating review assistant...');
-    const reviewAssistant = await createAssistant({
-      name: `Review Assistant: ${grant.title}`,
-      description: `Review assistant for ${grantType.name} grant application`,
-      model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o',
-      tools: [{ type: "file_search" }],
-      instructions: createReviewAssistantInstructions(grantType, description)
-    });
-
-    console.log(`Review assistant created with ID: ${reviewAssistant.id}`);
-
-    // Configure all assistants with the same vector store
-    console.log('Configuring assistants with shared vector store...');
-    
-    const configPromises = [
-      assistantClient.beta.assistants.update(researchAssistant.id, {
-        tool_resources: {
-          file_search: {
-            vector_store_ids: [vectorStore.id]
-          }
+      let assistantIds: string[] = [
+        grant.research_assistant_id,
+        grant.writing_assistant_id,
+        grant.review_assistant_id
+      ];
+      if (!hasAssistants) {
+        assistantIds = [];
+        const assistantSpecs = [
+          { role: 'Research', instructions: createResearchAssistantInstructions(grantType, description) },
+          { role: 'Writing', instructions: createWritingAssistantInstructions(grantType, description) },
+          { role: 'Review', instructions: createReviewAssistantInstructions(grantType, description) }
+        ];
+        for (const spec of assistantSpecs) {
+          console.log(`Creating ${spec.role.toLowerCase()} assistant...`);
+          const assistant = await createAssistant({
+            name: `${spec.role} Assistant: ${grant.title}`,
+            description: `${spec.role} assistant for ${grantType.name} grant application`,
+            model: Deno.env.get('OPENAI_MODEL') ?? 'gpt-4o',
+            tools: [{ type: "file_search" }],
+            instructions: spec.instructions
+          });
+          created.assistants.push(assistant.id);
+          assistantIds.push(assistant.id);
+          console.log(`${spec.role} assistant created with ID: ${assistant.id}`);
         }
-      }),
-      assistantClient.beta.assistants.update(writingAssistant.id, {
-        tool_resources: {
-          file_search: {
-            vector_store_ids: [vectorStore.id]
-          }
-        }
-      }),
-      assistantClient.beta.assistants.update(reviewAssistant.id, {
-        tool_resources: {
-          file_search: {
-            vector_store_ids: [vectorStore.id]
-          }
-        }
-      })
-    ];
-    
-    await Promise.all(configPromises);
-    console.log('All assistants configured with shared vector store');
 
-    // Calculate expiration date (7 days from now)
-    const expiresAt = new Date();
-    expiresAt.setDate(expiresAt.getDate() + 7);
+        console.log('Configuring assistants with shared vector store...');
+        await attachVectorStore(assistantIds, vectorStoreId);
+        console.log('All assistants configured with shared vector store');
+      }
 
-    // Update grant application with all assistant IDs, thread ID, and vector store information
-    const { error: updateError } = await supabase
-      .from('grant_applications')
-      .update({
-        research_assistant_id: researchAssistant.id,
-        writing_assistant_id: writingAssistant.id,
-        review_assistant_id: reviewAssistant.id,
-        openai_thread_id: thread.id,
-        vector_store_id: vectorStore.id,
-        vector_store_expires_at: expiresAt.toISOString()
-      })
-      .eq('id', grant_application_id);
+      ids = {
+        research_assistant_id: assistantIds[0],
+        writing_assistant_id: assistantIds[1],
+        review_assistant_id: assistantIds[2],
+        openai_thread_id: threadId,
+        vector_store_id: vectorStoreId
+      };
 
-    if (updateError) {
-      throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to update grant application with assistant information');
+      // Save only if the application still holds exactly what was read above
+      let claim = supabase
+        .from('grant_applications')
+        .update({ ...ids, vector_store_expires_at: vectorStoreExpiresAt })
+        .eq('id', grant.id)
+        .eq('user_id', userId);
+      for (const column of ASSISTANT_ID_COLUMNS) {
+        claim = grant[column] ? claim.eq(column, grant[column]) : claim.is(column, null);
+      }
+      const { data: claimed, error: updateError } = await claim.select('id');
+
+      if (updateError) {
+        throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to update grant application with assistant information');
+      }
+      if (!claimed || claimed.length === 0) {
+        throw new EdgeFunctionError(
+          ERROR_CODES.CONFLICT,
+          'Grant application assistants changed during setup, please retry',
+          undefined,
+          409
+        );
+      }
+    } catch (error) {
+      await releaseOpenAIResources(created);
+      throw error;
     }
 
-    return new Response(
-      JSON.stringify({
-        success: true,
-        research_assistant_id: researchAssistant.id,
-        writing_assistant_id: writingAssistant.id,
-        review_assistant_id: reviewAssistant.id,
-        openai_thread_id: thread.id,
-        vector_store_id: vectorStore.id
-      }),
-      {
-        headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-        status: 200
-      }
-    );
+    // Objects replaced above are no longer referenced by the application
+    await releaseOpenAIResources({
+      assistants: hasAssistants
+        ? []
+        : [grant.research_assistant_id, grant.writing_assistant_id, grant.review_assistant_id].filter(Boolean),
+      vectorStores: !reuseVectorStore && grant.vector_store_id ? [grant.vector_store_id] : []
+    });
+
+    if (hasAssistants && !reuseVectorStore) {
+      await attachVectorStore(
+        [ids.research_assistant_id, ids.writing_assistant_id, ids.review_assistant_id],
+        ids.vector_store_id
+      );
+    }
+
+    return assistantResponse(ids);
 
   } catch (error) {
     console.error('Error in create-grant-assistant:', error);

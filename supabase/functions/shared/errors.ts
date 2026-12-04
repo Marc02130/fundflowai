@@ -44,6 +44,7 @@ export const ERROR_CODES = {
   AUTH_ERROR: 'auth/error',
   INVALID_INPUT: 'input/invalid',
   NOT_FOUND: 'resource/not-found',
+  CONFLICT: 'resource/conflict',
   AI_ERROR: 'ai/error',
   DB_ERROR: 'database/error',
   STORAGE_ERROR: 'storage/error',

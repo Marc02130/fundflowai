@@ -1,7 +1,7 @@
 import { createClient } from '@supabase/supabase-js'
 import OpenAI from 'openai'
 import { RecursiveCharacterTextSplitter } from '@langchain/text-splitter'
-import { assistantClient } from 'openai_assistant'
+import { assistantClient, releaseOpenAIResources } from 'openai_assistant'
 
 // Deno types
 declare global {
@@ -94,7 +94,8 @@ async function addChunksToOpenAIVectorStore(
     throw appError;
   }
   
-  let vectorStoreId = application.vector_store_id;
+  const previousVectorStoreId = application.vector_store_id;
+  let vectorStoreId = previousVectorStoreId;
   
   // Create new vector store if none exists or if expired
   if (!vectorStoreId || (application.vector_store_expires_at && new Date(application.vector_store_expires_at) <= new Date())) {
@@ -111,21 +112,43 @@ async function addChunksToOpenAIVectorStore(
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 7);
     
-    // Update application with new vector store info
-    const { error: updateError } = await supabase
+    // Replace the store only if the application still holds the one read above
+    let claim = supabase
       .from('grant_applications')
       .update({
         vector_store_id: vectorStore.id,
         vector_store_expires_at: expiresAt.toISOString()
       })
       .eq('id', grantApplicationId);
+    claim = previousVectorStoreId
+      ? claim.eq('vector_store_id', previousVectorStoreId)
+      : claim.is('vector_store_id', null);
+    const { data: claimed, error: updateError } = await claim.select('id');
     
     if (updateError) {
       console.error(`Error updating vector store info: ${updateError.message}`);
+      await releaseOpenAIResources({ vectorStores: [vectorStore.id] });
       throw updateError;
     }
     
-    vectorStoreId = vectorStore.id;
+    if (claimed && claimed.length > 0) {
+      vectorStoreId = vectorStore.id;
+      if (previousVectorStoreId) {
+        await releaseOpenAIResources({ vectorStores: [previousVectorStoreId] });
+      }
+    } else {
+      // Another request replaced the store first; use its store and drop ours
+      await releaseOpenAIResources({ vectorStores: [vectorStore.id] });
+      const { data: current, error: currentError } = await supabase
+        .from('grant_applications')
+        .select('vector_store_id')
+        .eq('id', grantApplicationId)
+        .single();
+      if (currentError || !current?.vector_store_id) {
+        throw currentError ?? new Error('Vector store for application could not be resolved');
+      }
+      vectorStoreId = current.vector_store_id;
+    }
   }
   
   // Create OpenAI files from chunks
