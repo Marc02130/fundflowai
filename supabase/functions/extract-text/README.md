@@ -64,7 +64,9 @@ POST /functions/v1/extract-text
 - Document parsers:
   - `pdf-parse`: PDF text extraction
   - `mammoth`: DOCX processing
-  - `xlsx`: Spreadsheet handling
+  - `xlsx` (SheetJS 0.20.3): Spreadsheet handling. Newer SheetJS releases are
+    published only on https://cdn.sheetjs.com, not npm, so the function imports
+    it from there. Local `deno` runs need `--allow-import` for that host.
 - Shared utilities:
   - `errors.ts`: Error handling
   - `auth.ts`: Authentication
@@ -120,6 +122,8 @@ POST /functions/v1/extract-text
 - Maximum extracted text: 500,000 characters
 - Files over a limit, or spreadsheets in a format other than OOXML (.xlsx) or
   BIFF (.xls), fail immediately without retries
+- Spreadsheets whose parsing changes a built-in prototype are rejected, and the
+  prototype is restored before any other request runs
 - Supported file types:
   - PDF (.pdf)
   - Word (.docx)
