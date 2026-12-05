@@ -267,12 +267,77 @@ async function assertSupportedSpreadsheet(bytes: Uint8Array): Promise<void> {
   }
 }
 
+// The edge runtime serves every request from one reused isolate, so a parser
+// write to a built-in prototype would leak into later documents. Parsing is
+// synchronous, so restoring these right after it returns means no other job
+// can observe a change.
+const GUARDED_PROTOTYPES: object[] = [Object.prototype, Array.prototype, Function.prototype];
+
+type PrototypeSnapshot = Record<PropertyKey, PropertyDescriptor>;
+
+function snapshotPrototypes(): PrototypeSnapshot[] {
+  return GUARDED_PROTOTYPES.map(proto => {
+    const saved: PrototypeSnapshot = Object.create(null);
+    for (const key of Reflect.ownKeys(proto)) {
+      // Null-prototype descriptors cannot inherit a polluted `get` or `value`
+      saved[key] = Object.setPrototypeOf(Object.getOwnPropertyDescriptor(proto, key)!, null);
+    }
+    return saved;
+  });
+}
+
+function sameDescriptor(a: PropertyDescriptor, b: PropertyDescriptor): boolean {
+  return a.value === b.value && a.get === b.get && a.set === b.set &&
+    a.writable === b.writable && a.enumerable === b.enumerable && a.configurable === b.configurable;
+}
+
+// Returns true if any prototype had been changed
+function restorePrototypes(snapshots: PrototypeSnapshot[]): boolean {
+  let changed = false;
+  for (let i = 0; i < GUARDED_PROTOTYPES.length; i++) {
+    const proto = GUARDED_PROTOTYPES[i];
+    const saved = snapshots[i];
+    // Delete additions before redefining anything, since an added key such as
+    // `get` would otherwise be inherited by the descriptors passed below
+    for (const key of Reflect.ownKeys(proto)) {
+      if (!Object.hasOwn(saved, key)) {
+        Reflect.deleteProperty(proto, key);
+        changed = true;
+      }
+    }
+    for (const key of Reflect.ownKeys(saved)) {
+      const current = Object.getOwnPropertyDescriptor(proto, key);
+      if (!current || !sameDescriptor(current, saved[key])) {
+        Object.defineProperty(proto, key, saved[key]);
+        changed = true;
+      }
+    }
+  }
+  return changed;
+}
+
 async function extractTextFromSpreadsheet(arrayBuffer: ArrayBuffer): Promise<string> {
   const bytes = new Uint8Array(arrayBuffer);
   await assertSupportedSpreadsheet(bytes);
 
-  const { default: XLSX } = await import('npm:xlsx');
-  const workbook = XLSX.read(bytes);
+  // SheetJS publishes releases after 0.18.5 only on its own CDN, not npm.
+  // 0.19.3 fixes prototype pollution and 0.20.2 fixes a ReDoS during read.
+  const [{ default: XLSX }, cptable] = await Promise.all([
+    import('https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs'),
+    import('https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/cpexcel.full.mjs'),
+  ]);
+  XLSX.set_cptable(cptable);
+
+  const prototypes = snapshotPrototypes();
+  let workbook;
+  try {
+    workbook = XLSX.read(bytes);
+  } finally {
+    if (restorePrototypes(prototypes)) {
+      // deno-lint-ignore no-unsafe-finally
+      throw new DocumentRejectedError('Spreadsheet modified shared prototypes while parsing');
+    }
+  }
 
   // The CSV walks every cell in each sheet's declared range, which a tiny
   // file can set to the whole grid, so size it before generating anything
