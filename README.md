@@ -31,7 +31,7 @@ Fund Flow AI streamlines the grant application process using AI assistance for c
 
 ## Prerequisites
 
-- Node.js 18+
+- Node.js 26 (active LTS)
 - npm or pnpm
 - Supabase account
 - AWS account

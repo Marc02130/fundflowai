@@ -4,8 +4,8 @@
     "deploy": "cd ../.. && supabase functions deploy create-grant-assistant"
   },
   "imports": {
-    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.39.7",
-    "openai": "https://esm.sh/openai@4.89.0",
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.120.0",
+    "openai": "https://esm.sh/openai@7.72.0",
     "errors": "../shared/errors.ts",
     "openai_assistant": "../shared/openai_assistant.ts",
     "auth": "../shared/auth.ts"

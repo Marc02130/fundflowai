@@ -2,7 +2,7 @@
 import "./setup";
 
 // Import dependencies
-import { assertEquals, assertExists } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { assertEquals, assertExists } from "jsr:@std/assert@1.0.19";
 import { EdgeFunctionError, ERROR_CODES } from "../../shared/errors";
 import { handler } from "../index";
 import { cleanup } from "./setup";

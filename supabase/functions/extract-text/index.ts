@@ -219,9 +219,14 @@ function textLimitError(): DocumentRejectedError {
 
 // Simplified text extraction functions with dynamic imports
 async function extractTextFromPDF(arrayBuffer: ArrayBuffer): Promise<string> {
-  const { default: pdfParse } = await import('npm:pdf-parse');
-  const data = await pdfParse(new Uint8Array(arrayBuffer));
-  return data.text;
+  const { PDFParse } = await import('npm:pdf-parse@2.4.5');
+  const parser = new PDFParse({ data: new Uint8Array(arrayBuffer) });
+  try {
+    const result = await parser.getText({ pageJoiner: '' });
+    return result.text;
+  } finally {
+    await parser.destroy();
+  }
 }
 
 async function extractTextFromDOCX(arrayBuffer: ArrayBuffer): Promise<string> {
@@ -231,7 +236,7 @@ async function extractTextFromDOCX(arrayBuffer: ArrayBuffer): Promise<string> {
   }
   await assertZipWithinLimits(bytes);
 
-  const { default: mammoth } = await import('npm:mammoth');
+  const { default: mammoth } = await import('npm:mammoth@1.13.1');
   const result = await mammoth.extractRawText({ arrayBuffer });
   return result.value;
 }

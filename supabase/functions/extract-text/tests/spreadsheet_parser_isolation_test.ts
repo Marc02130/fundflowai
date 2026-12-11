@@ -11,7 +11,7 @@
 // the Deno CLI, then calls the real processDocument function for both
 // spreadsheet file types.
 
-import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 
 const ATTACKER_TEXT = "tenant-b-must-not-see-this";
 const OTHER_APPLICANT_TEXT = "hello-from-other-applicant";

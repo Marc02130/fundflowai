@@ -9,7 +9,7 @@
  * on public tables. auth.uid() follows GoTrue v2.199.0
  * migrations/20220224000811_update_auth_functions.up.sql.
  */
-import { assert } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { assert } from "jsr:@std/assert@1.0.19";
 
 export const JWT_SECRET = "placeholder-jwt-secret-for-tests-only";
 export const DB_PASSWORD = "placeholder-db-password";

@@ -4,7 +4,7 @@
  * @module openai_assistant
  */
 
-import OpenAI from 'https://esm.sh/openai@4.89.0';
+import OpenAI from 'https://esm.sh/openai@7.72.0';
 import type { AssistantCreateParams } from 'openai/resources/beta/assistants.mjs';
 import type { Message } from 'openai/resources/beta/threads/messages.mjs';
 import { EdgeFunctionError, ERROR_CODES } from './errors.ts';
@@ -174,7 +174,10 @@ export async function runAssistant(
         const toolCalls = status.required_action.submit_tool_outputs.tool_calls;
         
         // Process each tool call
-        const toolOutputs = await Promise.all(toolCalls.map(async (call) => {
+        const toolOutputs = await Promise.all(toolCalls.map(async (call: {
+          id: string;
+          function: { name: string; arguments: string };
+        }) => {
           if (call.function.name === 'search_literature') {
             const query = JSON.parse(call.function.arguments).query;
             const results = await searchLiterature(query);
@@ -288,7 +291,7 @@ export async function uploadFilesToAssistant(
 export async function deleteAssistant(assistantId: string) {
   try {
     console.log(`Deleting assistant ${assistantId}`);
-    await assistantClient.beta.assistants.del(assistantId);
+    await assistantClient.beta.assistants.delete(assistantId);
     console.log('Assistant deleted successfully');
     return true;
   } catch (error) {
@@ -309,7 +312,7 @@ export async function deleteAssistant(assistantId: string) {
 export async function deleteVectorStore(vectorStoreId: string) {
   try {
     console.log(`Deleting vector store ${vectorStoreId}`);
-    await assistantClient.vectorStores.del(vectorStoreId);
+    await assistantClient.vectorStores.delete(vectorStoreId);
     console.log('Vector store deleted successfully');
     return true;
   } catch (error) {
@@ -330,7 +333,7 @@ export async function deleteVectorStore(vectorStoreId: string) {
 export async function deleteThread(threadId: string) {
   try {
     console.log(`Deleting thread ${threadId}`);
-    await assistantClient.beta.threads.del(threadId);
+    await assistantClient.beta.threads.delete(threadId);
     console.log('Thread deleted successfully');
     return true;
   } catch (error) {

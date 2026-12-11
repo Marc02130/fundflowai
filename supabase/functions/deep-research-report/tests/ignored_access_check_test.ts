@@ -17,7 +17,7 @@
  * Requires PostgreSQL on localhost (sudo -u postgres) and PostgREST v14.18
  * (POSTGREST_BIN, or /tmp/bin/postgrest).
  */
-import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 import { IDS, MARKERS, type Harness, loadEdgeHandler, startHarness } from "../../tests/authz_harness.ts";
 
 const boot = startHarness().then(async (harness) => {
