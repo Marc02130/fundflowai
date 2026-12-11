@@ -5,6 +5,7 @@
  */
 
 import OpenAI from 'https://esm.sh/openai@4.89.0';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AssistantCreateParams } from 'openai/resources/beta/assistants.mjs';
 import type { Message } from 'openai/resources/beta/threads/messages.mjs';
 import { EdgeFunctionError, ERROR_CODES } from './errors.ts';
@@ -37,6 +38,7 @@ export const assistantClient = new OpenAI({
       runs: {
         create: (threadId: string, params: any) => Promise<any>;
         retrieve: (threadId: string, runId: string) => Promise<any>;
+        cancel: (threadId: string, runId: string) => Promise<any>;
         submitToolOutputs: (threadId: string, runId: string, params: any) => Promise<any>;
       };
     };
@@ -136,28 +138,95 @@ async function searchLiterature(query: string) {
 }
 
 /**
+ * Longest time a single run is polled. Kept below the edge function wall-clock limit
+ * so the run is cancelled by this code rather than orphaned by the platform.
+ */
+export const DEFAULT_RUN_DEADLINE_MS = 120_000;
+
+/**
+ * How long an applicant's run lease stays valid if its holder never releases it.
+ * Matches OpenAI's own run expiry, so a run orphaned by a killed worker still counts.
+ */
+const RUN_LEASE_TTL_MS = 10 * 60_000;
+
+const TERMINAL_RUN_STATUSES = new Set(['completed', 'failed', 'cancelled', 'expired', 'incomplete']);
+
+export interface RunAssistantOptions {
+  /** Maximum time to wait for the run before cancelling it */
+  deadlineMs?: number;
+  /** Aborting cancels the run, e.g. the incoming Request's signal */
+  signal?: AbortSignal;
+}
+
+/**
+ * Identifies who a run is billed to and when it must stop.
+ */
+export interface AssistantRunScope {
+  ownerId: string;
+  signal: AbortSignal;
+}
+
+function waitOrAbort(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal.reason);
+    };
+    const timer = setTimeout(() => {
+      signal.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+async function cancelRun(threadId: string, runId: string) {
+  try {
+    await assistantClient.beta.threads.runs.cancel(threadId, runId);
+    console.log('Run cancelled:', runId);
+  } catch (error) {
+    console.error('Run cancellation error:', error);
+  }
+}
+
+/**
  * Runs an assistant on a thread and waits for completion.
+ * The run is cancelled if the deadline elapses, the signal aborts, or polling fails.
  * @param {string} threadId - ID of the thread
  * @param {string} assistantId - ID of the assistant
  * @param {number} [pollInterval=1000] - Interval in ms to check run status
+ * @param {RunAssistantOptions} [options] - Deadline and abort signal
  * @returns {Promise<Run>} Completed run
- * @throws {EdgeFunctionError} If run fails or times out
+ * @throws {EdgeFunctionError} If run fails, times out, or is aborted
  */
 export async function runAssistant(
   threadId: string,
   assistantId: string,
-  pollInterval: number = 1000
+  pollInterval: number = 1000,
+  options: RunAssistantOptions = {}
 ) {
+  const deadlineMs = options.deadlineMs ?? DEFAULT_RUN_DEADLINE_MS;
+  const stop = options.signal
+    ? AbortSignal.any([options.signal, AbortSignal.timeout(deadlineMs)])
+    : AbortSignal.timeout(deadlineMs);
+  let run: { id: string } | undefined;
+  let settled = false;
   try {
+    if (stop.aborted) throw stop.reason;
     console.log(`Running assistant ${assistantId} on thread ${threadId}`);
-    const run = await assistantClient.beta.threads.runs.create(threadId, {
+    run = await assistantClient.beta.threads.runs.create(threadId, {
       assistant_id: assistantId
     });
-    console.log('Run created:', run.id);
+    console.log('Run created:', run!.id);
 
-    // Poll for completion
     while (true) {
-      const status = await assistantClient.beta.threads.runs.retrieve(threadId, run.id);
+      if (stop.aborted) throw stop.reason;
+      const status = await assistantClient.beta.threads.runs.retrieve(threadId, run!.id);
+      if (TERMINAL_RUN_STATUSES.has(status.status)) settled = true;
       console.log('Run status:', status.status);
 
       if (status.status === 'completed') {
@@ -190,18 +259,142 @@ export async function runAssistant(
           };
         }));
 
-        await assistantClient.beta.threads.runs.submitToolOutputs(threadId, run.id, {
+        await assistantClient.beta.threads.runs.submitToolOutputs(threadId, run!.id, {
           tool_outputs: toolOutputs
         });
       }
-      await new Promise(resolve => setTimeout(resolve, pollInterval));
+      if (settled) {
+        throw new Error(`Run ended with status ${status.status}`);
+      }
+      await waitOrAbort(pollInterval, stop);
     }
   } catch (error) {
+    if (run && !settled) {
+      await cancelRun(threadId, run.id);
+    }
     console.error('Assistant run error:', error);
     throw new EdgeFunctionError(
       ERROR_CODES.AI_ERROR,
       `Failed to run assistant: ${error instanceof Error ? error.message : String(error)}`
     );
+  }
+}
+
+let leaseClient: SupabaseClient | undefined;
+function getLeaseClient(): SupabaseClient {
+  leaseClient ??= createClient(
+    Deno.env.get('SUPABASE_URL') ?? '',
+    Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') ?? '',
+    { auth: { persistSession: false } }
+  );
+  return leaseClient;
+}
+
+async function releaseRunLease(ownerId: string, token: string) {
+  const { error } = await getLeaseClient()
+    .from('grant_applications')
+    .update({ assistant_run_lease: null, assistant_run_lease_expires_at: null })
+    .eq('user_id', ownerId)
+    .eq('assistant_run_lease', token);
+  if (error) console.error('Run lease release error:', error);
+}
+
+/**
+ * Takes the applicant's single assistant-run lease, stored on every application they own.
+ * The claim only matches applications with no lease, so concurrent requests cannot both win.
+ * @returns {Promise<string>} Lease token to release
+ * @throws {EdgeFunctionError} 429 if the applicant already has an active run
+ */
+async function acquireRunLease(ownerId: string): Promise<string> {
+  const db = getLeaseClient();
+  const busy = () => new EdgeFunctionError(
+    ERROR_CODES.CONFLICT,
+    'Another AI request is still running for this account. Try again when it finishes.',
+    undefined,
+    429
+  );
+
+  const { data: held, error: heldError } = await db
+    .from('grant_applications')
+    .select('id, assistant_run_lease, assistant_run_lease_expires_at')
+    .eq('user_id', ownerId)
+    .not('assistant_run_lease', 'is', null);
+  if (heldError) {
+    throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to check active AI runs', heldError, 500);
+  }
+  const now = Date.now();
+  for (const row of held ?? []) {
+    const expiresAt = row.assistant_run_lease_expires_at ? Date.parse(row.assistant_run_lease_expires_at) : 0;
+    if (!(expiresAt <= now)) continue;
+    await db
+      .from('grant_applications')
+      .update({ assistant_run_lease: null, assistant_run_lease_expires_at: null })
+      .eq('id', row.id)
+      .eq('assistant_run_lease', row.assistant_run_lease);
+  }
+
+  const token = crypto.randomUUID();
+  const { data: claimed, error: claimError } = await db
+    .from('grant_applications')
+    .update({
+      assistant_run_lease: token,
+      assistant_run_lease_expires_at: new Date(now + RUN_LEASE_TTL_MS).toISOString()
+    })
+    .eq('user_id', ownerId)
+    .is('assistant_run_lease', null)
+    .select('id');
+  if (claimError) {
+    throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to reserve AI run', claimError, 500);
+  }
+  if (!claimed || claimed.length === 0) throw busy();
+
+  // An application created after another request took the lease is unclaimed, so it alone
+  // could satisfy the claim above; refuse if any other lease is still on the account.
+  const { data: others, error: othersError } = await db
+    .from('grant_applications')
+    .select('id, assistant_run_lease')
+    .eq('user_id', ownerId)
+    .not('assistant_run_lease', 'is', null);
+  if (othersError || (others ?? []).some((row: { assistant_run_lease: string }) => row.assistant_run_lease !== token)) {
+    await releaseRunLease(ownerId, token);
+    if (othersError) {
+      throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to check active AI runs', othersError, 500);
+    }
+    throw busy();
+  }
+  return token;
+}
+
+/**
+ * Whether a failed assistant call must not be retried or replaced by a fallback run:
+ * the request ended, or the applicant already has a run in progress.
+ */
+export function isRunRefused(scope: AssistantRunScope, error: unknown): boolean {
+  return scope.signal.aborted || (error instanceof EdgeFunctionError && error.statusCode === 429);
+}
+
+/**
+ * Runs an assistant on behalf of an applicant, allowing one active run per applicant.
+ * The run is cancelled when scope.signal aborts or the deadline elapses.
+ * @param {AssistantRunScope} scope - Applicant the run is billed to and the request's signal
+ * @param {string} threadId - ID of the thread
+ * @param {string} assistantId - ID of the assistant
+ * @returns {Promise<Run>} Completed run
+ * @throws {EdgeFunctionError} 429 if the applicant already has an active run, or if the run fails
+ */
+export async function runAssistantForOwner(
+  scope: AssistantRunScope,
+  threadId: string,
+  assistantId: string
+) {
+  if (scope.signal.aborted) {
+    throw new EdgeFunctionError(ERROR_CODES.AI_ERROR, 'Request was cancelled', undefined, 499);
+  }
+  const token = await acquireRunLease(scope.ownerId);
+  try {
+    return await runAssistant(threadId, assistantId, 1000, { signal: scope.signal });
+  } finally {
+    await releaseRunLease(scope.ownerId, token);
   }
 }
 
