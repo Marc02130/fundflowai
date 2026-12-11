@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
-import { assistantClient, addMessage, runAssistant, getMessages, claimApplicationThread, type Message } from 'openai_assistant'
+import { assistantClient, addMessage, runAssistantForOwner, isRunRefused, getMessages, claimApplicationThread, type AssistantRunScope, type Message } from 'openai_assistant'
 
 /**
  * Creates a Supabase client that acts as the calling user, so row level
@@ -187,13 +187,13 @@ async function getApplicationData(supabase: SupabaseClient, applicationId: strin
  * @param {string} prompt - Prompt for content generation
  * @returns {Promise<string>} Generated content
  */
-async function generateSectionWithAssistant(threadId: string, assistantId: string, prompt: string) {
+async function generateSectionWithAssistant(scope: AssistantRunScope, threadId: string, assistantId: string, prompt: string) {
   try {
     // Send prompt to assistant
     await addMessage(threadId, prompt);
     
     // Run the assistant
-    await runAssistant(threadId, assistantId);
+    await runAssistantForOwner(scope, threadId, assistantId);
     
     // Get the response
     const messages = await getMessages(threadId, { limit: 1, order: 'desc' });
@@ -217,7 +217,7 @@ async function generateSectionWithAssistant(threadId: string, assistantId: strin
  * @param {string} content - Content to be reviewed
  * @returns {Promise<string>} Reviewed content
  */
-async function reviewSectionWithAssistant(threadId: string, assistantId: string, content: string) {
+async function reviewSectionWithAssistant(scope: AssistantRunScope, threadId: string, assistantId: string, content: string) {
   try {
     // Format review prompt
     const reviewPrompt = `
@@ -239,7 +239,7 @@ Return only the complete, improved version of the text without additional commen
     await addMessage(threadId, reviewPrompt);
     
     // Run the review assistant
-    await runAssistant(threadId, assistantId);
+    await runAssistantForOwner(scope, threadId, assistantId);
     
     // Get the response
     const messages = await getMessages(threadId, { limit: 1, order: 'desc' });
@@ -265,7 +265,7 @@ Return only the complete, improved version of the text without additional commen
  * @returns {Promise<Object>} Processing result with status
  * @throws {EdgeFunctionError} If processing fails
  */
-async function processSection(supabase: SupabaseClient, section: any, application: any, retryCount: number = 1) {
+async function processSection(scope: AssistantRunScope, supabase: SupabaseClient, section: any, application: any, retryCount: number = 1) {
   try {
     // Create field
     const field = await createField(supabase, section.id);
@@ -319,6 +319,7 @@ The content should:
     try {
       // Generate text with writing assistant
       const generatedText = await generateSectionWithAssistant(
+          scope,
         threadId,
         application.writing_assistant_id,
         formattedPrompt
@@ -347,6 +348,7 @@ The content should:
       
       // Review the generated text
       const reviewedText = await reviewSectionWithAssistant(
+        scope,
         threadId,
         application.review_assistant_id,
         generatedText
@@ -367,6 +369,7 @@ The content should:
         status: 'completed_with_review'
       };
     } catch (assistantError) {
+      if (isRunRefused(scope, assistantError)) throw assistantError;
       console.error('Error with assistant generation, falling back to direct generation:', assistantError);
       
       // Fallback to direct generation - try to use the writing assistant again with simplified prompt
@@ -378,6 +381,7 @@ Context: ${application.description || 'No application description provided'}
       
       try {
         const fallbackText = await generateSectionWithAssistant(
+          scope,
           threadId,
           application.writing_assistant_id,
           simplifiedPrompt
@@ -404,10 +408,11 @@ Context: ${application.description || 'No application description provided'}
     }
   } catch (error) {
     console.error(`Error processing section ${section.id}:`, error);
-    
+    if (isRunRefused(scope, error)) throw error;
+
     if (retryCount > 0) {
       console.log(`Retrying section ${section.id}, attempts remaining: ${retryCount}`);
-      return processSection(supabase, section, application, retryCount - 1);
+      return processSection(scope, supabase, section, application, retryCount - 1);
     }
 
     const failureMessage = `
@@ -522,7 +527,7 @@ Deno.serve({
       // Process each section sequentially
       for (const section of application.sections) {
         console.log(`Starting section: ${section.grant_section.name}`);
-        const result = await processSection(supabase, section, application);
+        const result = await processSection({ ownerId: userId, signal: req.signal }, supabase, section, application);
         
         if ('error' in result) {
           results.failed_sections.push(result);

@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
-import { assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, claimApplicationThread, type AssistantCreateParams, type Message } from 'openai_assistant'
+import { assistantClient, createAssistant, createThread, addMessage, runAssistantForOwner, getMessages, claimApplicationThread, type AssistantCreateParams, type Message } from 'openai_assistant'
 
 // Define CORS headers
 const corsHeaders = {
@@ -49,6 +49,7 @@ interface OwnedApplication {
 
 interface HandlerContext {
   userId: string;
+  signal: AbortSignal;
   body: RequestBody;
   application: OwnedApplication;
   userClient: SupabaseClient;
@@ -67,7 +68,7 @@ function createUserClient(authHeader: string): SupabaseClient {
 
 // Main handler function that processes the validated request
 async function handleRequest(context: HandlerContext): Promise<Response> {
-  const { userId, body, application, userClient } = context;
+  const { userId, signal, body, application, userClient } = context;
   console.log('Processing request for user:', userId);
 
   try {
@@ -99,7 +100,7 @@ Description:
 ${body.context.description}`;
 
       await addMessage(threadId, initialMessage);
-      await runAssistant(threadId, application.research_assistant_id);
+      await runAssistantForOwner({ ownerId: userId, signal }, threadId, application.research_assistant_id);
 
       // Get assistant's response
       const messages = await getMessages(threadId, { limit: 1, order: 'desc' });
@@ -188,7 +189,7 @@ ${body.context.description}`;
         await addMessage(appData.openai_thread_id, latestInteraction.content);
         
         // Run the assistant
-        await runAssistant(appData.openai_thread_id, appData.research_assistant_id);
+        await runAssistantForOwner({ ownerId: userId, signal }, appData.openai_thread_id, appData.research_assistant_id);
 
         // Get assistant's response
         const messages = await getMessages(appData.openai_thread_id, { limit: 1, order: 'desc' });
@@ -296,7 +297,7 @@ Deno.serve(async (req) => {
     );
 
     // Process the request with validated data
-    return await handleRequest({ userId, body, application, userClient });
+    return await handleRequest({ userId, signal: req.signal, body, application, userClient });
 
   } catch (error) {
     console.error('Error in deep-research function:', error);
