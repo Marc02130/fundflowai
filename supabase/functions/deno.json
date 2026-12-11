@@ -20,8 +20,7 @@
     "verbatimModuleSyntax": false
   },
   "imports": {
-    "std/": "https://deno.land/std@0.168.0/",
-    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.38.4"
+    "@supabase/supabase-js": "npm:@supabase/supabase-js@2.120.0"
   },
   "tasks": {
     "start": "deno run --allow-net --allow-env index.ts"

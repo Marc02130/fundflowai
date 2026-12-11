@@ -1,73 +1,504 @@
 {
-  "version": "4",
+  "version": "5",
+  "specifiers": {
+    "jsr:@std/assert@1.0.19": "1.0.19",
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "npm:@supabase/supabase-js@2.120.0": "2.120.0",
+    "npm:mammoth@1.13.1": "1.13.1",
+    "npm:pdf-parse@2.4.5": "2.4.5",
+    "npm:@langchain/textsplitters@1.0.2": "1.0.2_@langchain+core@1.5.4"
+  },
+  "jsr": {
+    "@std/assert@1.0.19": {
+      "integrity": "eaada96ee120cb980bc47e040f82814d786fe8162ecc53c91d8df60b8755991e",
+      "dependencies": [
+        "jsr:@std/internal"
+      ]
+    },
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
+    }
+  },
+  "npm": {
+    "@napi-rs/canvas-android-arm64@0.1.80": {
+      "integrity": "sha512-sk7xhN/MoXeuExlggf91pNziBxLPVUqF2CAVnB57KLG/pz7+U5TKG8eXdc3pm0d7Od0WreB6ZKLj37sX9muGOQ==",
+      "os": [
+        "android"
+      ],
+      "cpu": [
+        "arm64"
+      ]
+    },
+    "@napi-rs/canvas-darwin-arm64@0.1.80": {
+      "integrity": "sha512-O64APRTXRUiAz0P8gErkfEr3lipLJgM6pjATwavZ22ebhjYl/SUbpgM0xcWPQBNMP1n29afAC/Us5PX1vg+JNQ==",
+      "os": [
+        "darwin"
+      ],
+      "cpu": [
+        "arm64"
+      ]
+    },
+    "@napi-rs/canvas-darwin-x64@0.1.80": {
+      "integrity": "sha512-FqqSU7qFce0Cp3pwnTjVkKjjOtxMqRe6lmINxpIZYaZNnVI0H5FtsaraZJ36SiTHNjZlUB69/HhxNDT1Aaa9vA==",
+      "os": [
+        "darwin"
+      ],
+      "cpu": [
+        "x64"
+      ]
+    },
+    "@napi-rs/canvas-linux-arm-gnueabihf@0.1.80": {
+      "integrity": "sha512-eyWz0ddBDQc7/JbAtY4OtZ5SpK8tR4JsCYEZjCE3dI8pqoWUC8oMwYSBGCYfsx2w47cQgQCgMVRVTFiiO38hHQ==",
+      "os": [
+        "linux"
+      ],
+      "cpu": [
+        "arm"
+      ]
+    },
+    "@napi-rs/canvas-linux-arm64-gnu@0.1.80": {
+      "integrity": "sha512-qwA63t8A86bnxhuA/GwOkK3jvb+XTQaTiVML0vAWoHyoZYTjNs7BzoOONDgTnNtr8/yHrq64XXzUoLqDzU+Uuw==",
+      "os": [
+        "linux"
+      ],
+      "cpu": [
+        "arm64"
+      ]
+    },
+    "@napi-rs/canvas-linux-arm64-musl@0.1.80": {
+      "integrity": "sha512-1XbCOz/ymhj24lFaIXtWnwv/6eFHXDrjP0jYkc6iHQ9q8oXKzUX1Lc6bu+wuGiLhGh2GS/2JlfORC5ZcXimRcg==",
+      "os": [
+        "linux"
+      ],
+      "cpu": [
+        "arm64"
+      ]
+    },
+    "@napi-rs/canvas-linux-riscv64-gnu@0.1.80": {
+      "integrity": "sha512-XTzR125w5ZMs0lJcxRlS1K3P5RaZ9RmUsPtd1uGt+EfDyYMu4c6SEROYsxyatbbu/2+lPe7MPHOO/0a0x7L/gw==",
+      "os": [
+        "linux"
+      ],
+      "cpu": [
+        "riscv64"
+      ]
+    },
+    "@napi-rs/canvas-linux-x64-gnu@0.1.80": {
+      "integrity": "sha512-BeXAmhKg1kX3UCrJsYbdQd3hIMDH/K6HnP/pG2LuITaXhXBiNdh//TVVVVCBbJzVQaV5gK/4ZOCMrQW9mvuTqA==",
+      "os": [
+        "linux"
+      ],
+      "cpu": [
+        "x64"
+      ]
+    },
+    "@napi-rs/canvas-linux-x64-musl@0.1.80": {
+      "integrity": "sha512-x0XvZWdHbkgdgucJsRxprX/4o4sEed7qo9rCQA9ugiS9qE2QvP0RIiEugtZhfLH3cyI+jIRFJHV4Fuz+1BHHMg==",
+      "os": [
+        "linux"
+      ],
+      "cpu": [
+        "x64"
+      ]
+    },
+    "@napi-rs/canvas-win32-x64-msvc@0.1.80": {
+      "integrity": "sha512-Z8jPsM6df5V8B1HrCHB05+bDiCxjE9QA//3YrkKIdVDEwn5RKaqOxCJDRJkl48cJbylcrJbW4HxZbTte8juuPg==",
+      "os": [
+        "win32"
+      ],
+      "cpu": [
+        "x64"
+      ]
+    },
+    "@napi-rs/canvas@0.1.80": {
+      "integrity": "sha512-DxuT1ClnIPts1kQx8FBmkk4BQDTfI5kIzywAaMjQSXfNnra5UFU9PwurXrl+Je3bJ6BGsp/zmshVVFbCmyI+ww==",
+      "optionalDependencies": [
+        "@napi-rs/canvas-android-arm64",
+        "@napi-rs/canvas-darwin-arm64",
+        "@napi-rs/canvas-darwin-x64",
+        "@napi-rs/canvas-linux-arm-gnueabihf",
+        "@napi-rs/canvas-linux-arm64-gnu",
+        "@napi-rs/canvas-linux-arm64-musl",
+        "@napi-rs/canvas-linux-riscv64-gnu",
+        "@napi-rs/canvas-linux-x64-gnu",
+        "@napi-rs/canvas-linux-x64-musl",
+        "@napi-rs/canvas-win32-x64-msvc"
+      ]
+    },
+    "@supabase/auth-js@2.120.0": {
+      "integrity": "sha512-gORJ9uYl2pmREaLi54wGWeFisPibvbYPEzMrzH1DKbdGBDiDRJ1Us0nVGkwCBQ9xt24ETD5TO+3tjKHaVNd2Gg==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/functions-js@2.120.0": {
+      "integrity": "sha512-67++k8ZFik1Yg4101cuCJ0hrYKyFMZTjUaqrq+l2fFk1EEfeyiBkiTBeGjSEvJKp+3PtNsFT6YuXFIElHSRp+w==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/phoenix@0.4.5": {
+      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw=="
+    },
+    "@supabase/postgrest-js@2.120.0": {
+      "integrity": "sha512-ApkAXcTuDEFqbOqHt0hjxvK/+bp7uUJ11xoDJeeoVpMmGy//O9+ubeFQIboo0aV8q32QU6IhChNB8g2WGVrMBw==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/realtime-js@2.120.0": {
+      "integrity": "sha512-7cR0pLGlc4hVNROTNeF0WidA+s/UgHKDqADY0fYdCif2rhQxkPmLYIwFnStkI+l9F4tbK+8LX0lsI671a/97Mw==",
+      "dependencies": [
+        "@supabase/phoenix",
+        "tslib"
+      ]
+    },
+    "@supabase/storage-js@2.120.0": {
+      "integrity": "sha512-NzjmKCVs8WLrvxCoNM1ubIdxT1rOv3X9CtBp3u6/FhhFxJfbGEd56Z92LyfurBcGRv5avVgrnO4O8hS1tL7UNw==",
+      "dependencies": [
+        "iceberg-js",
+        "tslib"
+      ]
+    },
+    "@supabase/supabase-js@2.120.0": {
+      "integrity": "sha512-OYTEJXaNElU3rx1lyIIsaA2kiGGN0yKDCWRhoYfL528hHyHAjiHaQw8Hulte+xRTaUkYLOCs2USyaGiL9xgRlA==",
+      "dependencies": [
+        "@supabase/auth-js",
+        "@supabase/functions-js",
+        "@supabase/postgrest-js",
+        "@supabase/realtime-js",
+        "@supabase/storage-js"
+      ]
+    },
+    "@xmldom/xmldom@0.8.15": {
+      "integrity": "sha512-/5NV/vDALVFDXgLmfsy9TRCBlKwO2LNBFzpzvb9iIj+jR+eSc6DLYYvVOdivT/jm7MtU6TebYuRmzEOI7w40UA=="
+    },
+    "argparse@3.0.4": {
+      "integrity": "sha512-fwWK3Zq22l4XJJjx5mcBHGikIk+hJqO+32dPm0Jur7+rtG5x1scOjSfdT9ZKeWHPpsya/l0HHK4tDImBkTrtvA=="
+    },
+    "base64-js@1.5.1": {
+      "integrity": "sha512-AKpaYlHn8t4SVbOHCy+b5+KKgvR4vrsD8vbvrbiQJps7fKDTkjkDry6ji0rUJjC0kzbNePLwzxq8iypo41qeWA=="
+    },
+    "core-util-is@1.0.3": {
+      "integrity": "sha512-ZQBvi1DcpJ4GDqanjucZ2Hj3wEO5pZDS89BWbkcrvdxksJorwUDDZamX9ldFkp9aw2lmBDLgkObEA4DWNJ9FYQ=="
+    },
+    "dingbat-to-unicode@1.0.2": {
+      "integrity": "sha512-R0bRerYzy/EZP6QzD3Hkl6JjUDA1Mnn+pd928w0nWjPzihnbAR6dcjGJGiRyznj5E4S1duEKzWrTqw02DPcdzg=="
+    },
+    "duck@0.1.12": {
+      "integrity": "sha512-wkctla1O6VfP89gQ+J/yDesM0S7B7XLXjKGzXxMDVFg7uEn706niAtyYovKbyq1oT9YwDcly721/iUWoc8MVRg==",
+      "dependencies": [
+        "underscore"
+      ]
+    },
+    "iceberg-js@0.8.1": {
+      "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="
+    },
+    "immediate@3.0.6": {
+      "integrity": "sha512-XXOFtyqDjNDAQxVfYxuF7g9Il/IbWmmlQg2MYKOH8ExIT1qg6xc4zyS3HaEEATgs1btfzxq15ciUiY7gjSXRGQ=="
+    },
+    "inherits@2.0.4": {
+      "integrity": "sha512-k/vGaX4/Yla3WzyMCvTQOXYeIHvqOKtnqBduzTHpzpQZzAskKMhZ2K+EnBiSM9zGSoIFeMpXKxa4dYeZIQqewQ=="
+    },
+    "isarray@1.0.0": {
+      "integrity": "sha512-VLghIWNM6ELQzo7zwmcg0NmTVyWKYjvIeM83yjp0wRDTmUnrM678fQbcKBo6n2CJEF0szoG//ytg+TKla89ALQ=="
+    },
+    "jszip@3.10.2": {
+      "integrity": "sha512-3l+rb15IOWtUhU0H5MFqES/T6Kh7abYwjosBey/vD6hDt8zoEffkSC5Ws5SGtgVw3gBx2NEbhTeSW1+kWkpyTQ==",
+      "dependencies": [
+        "lie",
+        "pako",
+        "readable-stream",
+        "setimmediate"
+      ]
+    },
+    "lie@3.3.0": {
+      "integrity": "sha512-UaiMJzeWRlEujzAuw5LokY1L5ecNQYZKfmyZ9L7wDHb/p5etKaxXhohBcrw0EYby+G/NA52vRSN4N39dxHAIwQ==",
+      "dependencies": [
+        "immediate"
+      ]
+    },
+    "lop@0.4.2": {
+      "integrity": "sha512-RefILVDQ4DKoRZsJ4Pj22TxE3omDO47yFpkIBoDKzkqPRISs5U1cnAdg/5583YPkWPaLIYHOKRMQSvjFsO26cw==",
+      "dependencies": [
+        "duck",
+        "option",
+        "underscore"
+      ]
+    },
+    "mammoth@1.13.1": {
+      "integrity": "sha512-DfEUYgI3VP4nJtY8zcW+0+u1yHC2lthlfLYVPDQHQhISwGIqHZiBqIvdMBNOslADb0PHipJG7IvhFe6snZlAuw==",
+      "dependencies": [
+        "@xmldom/xmldom",
+        "argparse",
+        "base64-js",
+        "dingbat-to-unicode",
+        "jszip",
+        "lop",
+        "underscore",
+        "xmlbuilder"
+      ],
+      "bin": true
+    },
+    "option@0.2.4": {
+      "integrity": "sha512-pkEqbDyl8ou5cpq+VsnQbe/WlEy5qS7xPzMS1U55OCG9KPvwFD46zDbxQIj3egJSFc3D+XhYOPUzz49zQAVy7A=="
+    },
+    "pako@1.0.11": {
+      "integrity": "sha512-4hLB8Py4zZce5s4yd9XzopqwVv/yGNhV1Bl8NTmCq1763HeK2+EwVTv+leGeL13Dnh2wfbqowVPXCIO0z4taYw=="
+    },
+    "pdf-parse@2.4.5": {
+      "integrity": "sha512-mHU89HGh7v+4u2ubfnevJ03lmPgQ5WU4CxAVmTSh/sxVTEDYd1er/dKS/A6vg77NX47KTEoihq8jZBLr8Cxuwg==",
+      "dependencies": [
+        "@napi-rs/canvas",
+        "pdfjs-dist"
+      ],
+      "bin": true
+    },
+    "pdfjs-dist@5.4.296": {
+      "integrity": "sha512-DlOzet0HO7OEnmUmB6wWGJrrdvbyJKftI1bhMitK7O2N8W2gc757yyYBbINy9IDafXAV9wmKr9t7xsTaNKRG5Q==",
+      "optionalDependencies": [
+        "@napi-rs/canvas"
+      ]
+    },
+    "process-nextick-args@2.0.1": {
+      "integrity": "sha512-3ouUOpQhtgrbOa17J7+uxOTpITYWaGP7/AhoR3+A+/1e9skrzelGi/dXzEYyvbxubEF6Wn2ypscTKiKJFFn1ag=="
+    },
+    "readable-stream@2.3.8": {
+      "integrity": "sha512-8p0AUk4XODgIewSi0l8Epjs+EVnWiK7NoDIEGU0HhE7+ZyY8D1IMY7odu5lRrFXGg71L15KG8QrPmum45RTtdA==",
+      "dependencies": [
+        "core-util-is",
+        "inherits",
+        "isarray",
+        "process-nextick-args",
+        "safe-buffer",
+        "string_decoder",
+        "util-deprecate"
+      ]
+    },
+    "safe-buffer@5.1.2": {
+      "integrity": "sha512-Gd2UZBJDkXlY7GbJxfsE8/nvKkUEU1G38c1siN6QP6a9PT9MmHB8GnpscSmMJSoF8LOIrt8ud/wPtojys4G6+g=="
+    },
+    "setimmediate@1.0.5": {
+      "integrity": "sha512-MATJdZp8sLqDl/68LfQmbP8zKPLQNV6BIZoIgrscFDQ+RsvK/BxeDQOgyxKKoh0y/8h3BqVFnCqQ/gd+reiIXA=="
+    },
+    "string_decoder@1.1.1": {
+      "integrity": "sha512-n/ShnvDi6FHbbVfviro+WojiFzv+s8MPMHBczVePfUpDJLwoLT0ht1l4YwBCbi8pJAveEEdnkHyPyTP/mzRfwg==",
+      "dependencies": [
+        "safe-buffer"
+      ]
+    },
+    "tslib@2.8.1": {
+      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="
+    },
+    "underscore@1.13.8": {
+      "integrity": "sha512-DXtD3ZtEQzc7M8m4cXotyHR+FAS18C64asBYY5vqZexfYryNNnDc02W4hKg3rdQuqOYas1jkseX0+nZXjTXnvQ=="
+    },
+    "util-deprecate@1.0.2": {
+      "integrity": "sha512-EPD5q1uXyFxJpCrLnCc1nHnq3gOa6DZBocAIiI2TaSCA7VCJ1UJDMagCzIkXNsUYfD1daK//LTEQ8xiIbrHtcw=="
+    },
+    "xmlbuilder@10.1.1": {
+      "integrity": "sha512-OyzrcFLL/nb6fMGHbiRDuPup9ljBycsdCypwuyg5AAHvyWzGfChJpCXMG88AGTIMFhGZ9RccFN1e6lhg3hkwKg=="
+    },
+    "@cfworker/json-schema@4.1.8": {
+      "integrity": "sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q=="
+    },
+    "@langchain/core@1.5.4": {
+      "integrity": "sha512-q2uxvUAa0jI/P7keD2jD+3862D34hQJca4nSYT2/hlobNsp9aW3yGsqhYUCq8QjmbVN1bwrb89JZOsXOMNh7og==",
+      "dependencies": [
+        "@cfworker/json-schema",
+        "@standard-schema/spec",
+        "js-tiktoken",
+        "langsmith",
+        "mustache",
+        "p-queue",
+        "zod"
+      ]
+    },
+    "@langchain/textsplitters@1.0.2_@langchain+core@1.5.4": {
+      "integrity": "sha512-UNCmlyFIRlRfVxqpmcRsp1jQrscnIVVqRKrrjFF2wHHq+VGTv+VDkGZLyEVUopJfHIdaiXfOKlSrROQui7VLFA==",
+      "dependencies": [
+        "@langchain/core",
+        "js-tiktoken"
+      ]
+    },
+    "@standard-schema/spec@1.1.0": {
+      "integrity": "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="
+    },
+    "eventemitter3@4.0.7": {
+      "integrity": "sha512-8guHBZCwKnFhYdHr2ysuRWErTwhoN2X8XELRlrRwpmfeY2jjuUN4taQMsULKUVo1K4DvZl+0pgfyoysHxvmvEw=="
+    },
+    "js-tiktoken@1.0.21": {
+      "integrity": "sha512-biOj/6M5qdgx5TKjDnFT1ymSpM5tbd3ylwDtrQvFQSu0Z7bBYko2dF+W/aUkXUPuk6IVpRxk/3Q2sHOzGlS36g==",
+      "dependencies": [
+        "base64-js"
+      ]
+    },
+    "langsmith@0.14.6": {
+      "integrity": "sha512-vlYnp0jO4Y2nprLEw7tCDmrChOGkQm26F+DZAQsA9r8oMyCv+axg8QPVph6bVyK6E+A9vWB8y1DTf4fNUMJWdg==",
+      "dependencies": [
+        "p-queue"
+      ]
+    },
+    "mustache@4.2.0": {
+      "integrity": "sha512-71ippSywq5Yb7/tVYyGbkBggbU8H3u5Rz56fH60jGFgr8uHwxs+aSKeqmluIVzM0m0kB7xQjKS6qPfd0b2ZoqQ==",
+      "bin": true
+    },
+    "p-finally@1.0.0": {
+      "integrity": "sha512-LICb2p9CB7FS+0eR1oqWnHhp0FljGLZCWBE9aix0Uye9W8LTQPwMTYVGWQWIw9RdQiDg4+epXQODwIYJtSJaow=="
+    },
+    "p-queue@6.6.2": {
+      "integrity": "sha512-RwFpb72c/BhQLEXIZ5K2e+AhgNVmIejGlTgiB9MzZ0e93GRvqZ7uSi0dvRF7/XIXDeNkra2fNHBxTyPDGySpjQ==",
+      "dependencies": [
+        "eventemitter3",
+        "p-timeout"
+      ]
+    },
+    "p-timeout@3.2.0": {
+      "integrity": "sha512-rhIwUycgwwKcP9yTOOFK/AKsAopjjCakVqLHePO3CC6Mir1Z99xT+R63jZxAT5lFZLa2inS5h+ZS2GvR99/FBg==",
+      "dependencies": [
+        "p-finally"
+      ]
+    },
+    "zod@4.6.7": {
+      "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg=="
+    }
+  },
   "redirects": {
+    "https://esm.sh/@supabase/functions-js@%5E2.1.5?target=denonext": "https://esm.sh/@supabase/functions-js@2.4.4?target=denonext",
     "https://esm.sh/@supabase/functions-js@^2.1.5?target=denonext": "https://esm.sh/@supabase/functions-js@2.4.4?target=denonext",
+    "https://esm.sh/@supabase/gotrue-js@%5E2.60.0?target=denonext": "https://esm.sh/@supabase/gotrue-js@2.68.0?target=denonext",
     "https://esm.sh/@supabase/gotrue-js@^2.60.0?target=denonext": "https://esm.sh/@supabase/gotrue-js@2.68.0?target=denonext",
+    "https://esm.sh/@supabase/node-fetch@%5E2.6.14?target=denonext": "https://esm.sh/@supabase/node-fetch@2.6.15?target=denonext",
     "https://esm.sh/@supabase/node-fetch@^2.6.14?target=denonext": "https://esm.sh/@supabase/node-fetch@2.6.15?target=denonext",
+    "https://esm.sh/@supabase/postgrest-js@%5E1.9.0?target=denonext": "https://esm.sh/@supabase/postgrest-js@1.19.2?target=denonext",
     "https://esm.sh/@supabase/postgrest-js@^1.9.0?target=denonext": "https://esm.sh/@supabase/postgrest-js@1.19.2?target=denonext",
+    "https://esm.sh/@supabase/realtime-js@%5E2.9.3?target=denonext": "https://esm.sh/@supabase/realtime-js@2.11.5?target=denonext",
     "https://esm.sh/@supabase/realtime-js@^2.9.3?target=denonext": "https://esm.sh/@supabase/realtime-js@2.11.5?target=denonext",
+    "https://esm.sh/@supabase/storage-js@%5E2.5.4?target=denonext": "https://esm.sh/@supabase/storage-js@2.7.1?target=denonext",
     "https://esm.sh/@supabase/storage-js@^2.5.4?target=denonext": "https://esm.sh/@supabase/storage-js@2.7.1?target=denonext",
+    "https://esm.sh/bufferutil@%5E4.0.1?target=denonext": "https://esm.sh/bufferutil@4.0.9?target=denonext",
     "https://esm.sh/bufferutil@^4.0.1?target=denonext": "https://esm.sh/bufferutil@4.0.9?target=denonext",
+    "https://esm.sh/iceberg-js@%5E0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext",
+    "https://esm.sh/node-gyp-build@%5E4.3.0?target=denonext": "https://esm.sh/node-gyp-build@4.8.4?target=denonext",
     "https://esm.sh/node-gyp-build@^4.3.0?target=denonext": "https://esm.sh/node-gyp-build@4.8.4?target=denonext",
     "https://esm.sh/tr46@~0.0.3?target=denonext": "https://esm.sh/tr46@0.0.3?target=denonext",
     "https://esm.sh/utf-8-validate@%3E=5.0.2?target=denonext": "https://esm.sh/utf-8-validate@6.0.5?target=denonext",
+    "https://esm.sh/webidl-conversions@%5E3.0.0?target=denonext": "https://esm.sh/webidl-conversions@3.0.1?target=denonext",
     "https://esm.sh/webidl-conversions@^3.0.0?target=denonext": "https://esm.sh/webidl-conversions@3.0.1?target=denonext",
+    "https://esm.sh/whatwg-url@%5E5.0.0?target=denonext": "https://esm.sh/whatwg-url@5.0.0?target=denonext",
     "https://esm.sh/whatwg-url@^5.0.0?target=denonext": "https://esm.sh/whatwg-url@5.0.0?target=denonext",
+    "https://esm.sh/ws@%5E8.18.0?target=denonext": "https://esm.sh/ws@8.18.1?target=denonext",
     "https://esm.sh/ws@^8.18.0?target=denonext": "https://esm.sh/ws@8.18.1?target=denonext"
   },
   "remote": {
-    "https://deno.land/std@0.208.0/assert/_constants.ts": "8a9da298c26750b28b326b297316cdde860bc237533b07e1337c021379e6b2a9",
-    "https://deno.land/std@0.208.0/assert/_diff.ts": "58e1461cc61d8eb1eacbf2a010932bf6a05b79344b02ca38095f9b805795dc48",
-    "https://deno.land/std@0.208.0/assert/_format.ts": "a69126e8a469009adf4cf2a50af889aca364c349797e63174884a52ff75cf4c7",
-    "https://deno.land/std@0.208.0/assert/assert.ts": "9a97dad6d98c238938e7540736b826440ad8c1c1e54430ca4c4e623e585607ee",
-    "https://deno.land/std@0.208.0/assert/assert_almost_equals.ts": "e15ca1f34d0d5e0afae63b3f5d975cbd18335a132e42b0c747d282f62ad2cd6c",
-    "https://deno.land/std@0.208.0/assert/assert_array_includes.ts": "6856d7f2c3544bc6e62fb4646dfefa3d1df5ff14744d1bca19f0cbaf3b0d66c9",
-    "https://deno.land/std@0.208.0/assert/assert_equals.ts": "d8ec8a22447fbaf2fc9d7c3ed2e66790fdb74beae3e482855d75782218d68227",
-    "https://deno.land/std@0.208.0/assert/assert_exists.ts": "407cb6b9fb23a835cd8d5ad804e2e2edbbbf3870e322d53f79e1c7a512e2efd7",
-    "https://deno.land/std@0.208.0/assert/assert_false.ts": "0ccbcaae910f52c857192ff16ea08bda40fdc79de80846c206bfc061e8c851c6",
-    "https://deno.land/std@0.208.0/assert/assert_greater.ts": "ae2158a2d19313bf675bf7251d31c6dc52973edb12ac64ac8fc7064152af3e63",
-    "https://deno.land/std@0.208.0/assert/assert_greater_or_equal.ts": "1439da5ebbe20855446cac50097ac78b9742abe8e9a43e7de1ce1426d556e89c",
-    "https://deno.land/std@0.208.0/assert/assert_instance_of.ts": "3aedb3d8186e120812d2b3a5dea66a6e42bf8c57a8bd927645770bd21eea554c",
-    "https://deno.land/std@0.208.0/assert/assert_is_error.ts": "c21113094a51a296ffaf036767d616a78a2ae5f9f7bbd464cd0197476498b94b",
-    "https://deno.land/std@0.208.0/assert/assert_less.ts": "aec695db57db42ec3e2b62e97e1e93db0063f5a6ec133326cc290ff4b71b47e4",
-    "https://deno.land/std@0.208.0/assert/assert_less_or_equal.ts": "5fa8b6a3ffa20fd0a05032fe7257bf985d207b85685fdbcd23651b70f928c848",
-    "https://deno.land/std@0.208.0/assert/assert_match.ts": "c4083f80600bc190309903c95e397a7c9257ff8b5ae5c7ef91e834704e672e9b",
-    "https://deno.land/std@0.208.0/assert/assert_not_equals.ts": "9f1acab95bd1f5fc9a1b17b8027d894509a745d91bac1718fdab51dc76831754",
-    "https://deno.land/std@0.208.0/assert/assert_not_instance_of.ts": "0c14d3dfd9ab7a5276ed8ed0b18c703d79a3d106102077ec437bfe7ed912bd22",
-    "https://deno.land/std@0.208.0/assert/assert_not_match.ts": "3796a5b0c57a1ce6c1c57883dd4286be13a26f715ea662318ab43a8491a13ab0",
-    "https://deno.land/std@0.208.0/assert/assert_not_strict_equals.ts": "4cdef83df17488df555c8aac1f7f5ec2b84ad161b6d0645ccdbcc17654e80c99",
-    "https://deno.land/std@0.208.0/assert/assert_object_match.ts": "d8fc2867cfd92eeacf9cea621e10336b666de1874a6767b5ec48988838370b54",
-    "https://deno.land/std@0.208.0/assert/assert_rejects.ts": "45c59724de2701e3b1f67c391d6c71c392363635aad3f68a1b3408f9efca0057",
-    "https://deno.land/std@0.208.0/assert/assert_strict_equals.ts": "b1f538a7ea5f8348aeca261d4f9ca603127c665e0f2bbfeb91fa272787c87265",
-    "https://deno.land/std@0.208.0/assert/assert_string_includes.ts": "b821d39ebf5cb0200a348863c86d8c4c4b398e02012ce74ad15666fc4b631b0c",
-    "https://deno.land/std@0.208.0/assert/assert_throws.ts": "63784e951475cb7bdfd59878cd25a0931e18f6dc32a6077c454b2cd94f4f4bcd",
-    "https://deno.land/std@0.208.0/assert/assertion_error.ts": "4d0bde9b374dfbcbe8ac23f54f567b77024fb67dbb1906a852d67fe050d42f56",
-    "https://deno.land/std@0.208.0/assert/equal.ts": "9f1a46d5993966d2596c44e5858eec821859b45f783a5ee2f7a695dfc12d8ece",
-    "https://deno.land/std@0.208.0/assert/fail.ts": "c36353d7ae6e1f7933d45f8ea51e358c8c4b67d7e7502028598fe1fea062e278",
-    "https://deno.land/std@0.208.0/assert/mod.ts": "37c49a26aae2b254bbe25723434dc28cd7532e444cf0b481a97c045d110ec085",
-    "https://deno.land/std@0.208.0/assert/unimplemented.ts": "d56fbeecb1f108331a380f72e3e010a1f161baa6956fd0f7cf3e095ae1a4c75a",
-    "https://deno.land/std@0.208.0/assert/unreachable.ts": "4600dc0baf7d9c15a7f7d234f00c23bca8f3eba8b140286aaca7aa998cf9a536",
-    "https://deno.land/std@0.208.0/fmt/colors.ts": "34b3f77432925eb72cf0bfb351616949746768620b8e5ead66da532f93d10ba2",
+    "https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/cpexcel.full.mjs": "7a7bba23b6b6f23b5c69fbb631f78d1d455f74b57e4aa54e9a2f81a8ab844964",
+    "https://cdn.sheetjs.com/xlsx-0.20.3/package/xlsx.mjs": "1a0fb062ee9781b13f6687371b202aaefc53b6ce55b530c027e01f9c087b77db",
+    "https://esm.sh/@supabase/auth-js@2.120.0/denonext/auth-js.mjs": "76bf4e685114093300b274fee23ffce8a16b0dd5700e828c0cce17838ee9cc29",
+    "https://esm.sh/@supabase/functions-js@2.120.0/denonext/functions-js.mjs": "566a1a26d3caae3d01fa60f0fa24f1cab32ca2e52086dcc8afb4720c9b20415f",
     "https://esm.sh/@supabase/functions-js@2.4.4/denonext/functions-js.mjs": "7adeb257410ef3c4a8a1eb9b4ff416c0075d1c32860ca04913c8a9dace1de6a6",
     "https://esm.sh/@supabase/functions-js@2.4.4?target=denonext": "e2476c61b8afb50cd0987ff03900f48daa646706d6bad319c347e38870b9e72b",
     "https://esm.sh/@supabase/gotrue-js@2.68.0/denonext/gotrue-js.mjs": "dac979833c2982eb59bbc1ddd1c156bab98ec5edcade563888a48532bb4c7b9a",
     "https://esm.sh/@supabase/gotrue-js@2.68.0?target=denonext": "fe6fd72b371668f353fb32b58d2beb2de724da56b9ff0c0daa48a95bcab3949c",
     "https://esm.sh/@supabase/node-fetch@2.6.15/denonext/node-fetch.mjs": "0bae9052231f4f6dbccc7234d05ea96923dbf967be12f402764580b6bf9f713d",
     "https://esm.sh/@supabase/node-fetch@2.6.15?target=denonext": "4d28c4ad97328403184353f68434f2b6973971507919e9150297413664919cf3",
+    "https://esm.sh/@supabase/phoenix@0.4.5/denonext/phoenix.mjs": "40bd2a70829cd847848baac58e635bacd83fd62188f6624b44e2c295341004eb",
     "https://esm.sh/@supabase/postgrest-js@1.19.2/denonext/postgrest-js.mjs": "d0a1bb70df26f658c9129401b4677510e359f66646f45bb98adfeb14c2b58560",
     "https://esm.sh/@supabase/postgrest-js@1.19.2?target=denonext": "bf6b605fd7a122dc5a5d3e4b4d987c65a3c3a27ab9f72112acbaf55fa6f8017d",
+    "https://esm.sh/@supabase/postgrest-js@2.120.0/denonext/postgrest-js.mjs": "8244785eb31adceaea1c9ea7b79c1f65579c1a0cbaaa0b126cba61d9094e47f4",
     "https://esm.sh/@supabase/realtime-js@2.11.5/denonext/realtime-js.mjs": "dfca056506ae3b17d149e2313ef92848eaf109951438047b8226b43dd4da1d5e",
     "https://esm.sh/@supabase/realtime-js@2.11.5?target=denonext": "276ba342c8133481e0ef2e5cc4d927bd162f4d17eb3c01b75cc940ef286f46d6",
+    "https://esm.sh/@supabase/realtime-js@2.120.0/denonext/realtime-js.mjs": "7c126a2aac8dd7e28fdc26e688e8e53245b0caab1a667bd801947b4f22cdbb75",
+    "https://esm.sh/@supabase/storage-js@2.120.0/denonext/storage-js.mjs": "e72f8889d5958136e2898d4f89ad1e648ee2e61496028f86743bcb1431c84f0e",
     "https://esm.sh/@supabase/storage-js@2.7.1/denonext/storage-js.mjs": "73ac8cdc95cfcd794fe603dbd7ce06d539ab51538ae6467eabe0f9cc26c993aa",
     "https://esm.sh/@supabase/storage-js@2.7.1?target=denonext": "be9c38ac884f143a046f9fdecdf98bbeeb2dbe1ba06469a9fa991b42bfbe7d46",
-    "https://esm.sh/@supabase/supabase-js@2.39.3": "832d7714491bd1c8a9008a332b35cb099f24b451ad79e755ecf4d71985fd6610",
-    "https://esm.sh/@supabase/supabase-js@2.39.3/denonext/supabase-js.mjs": "054f4cd1560fa814cdc10d06c0809b00d0817dc06a072fa983e4c023e4346439",
+    "https://esm.sh/@supabase/supabase-js@2.120.0": "484d542d0bfa5fdc7cd2051ba452646d88c9d420128faf83d6a19f78d53c5e24",
+    "https://esm.sh/@supabase/supabase-js@2.120.0/denonext/dist/tracingRegistry.mjs": "ae3da2ce4f5d55a7d9af203ca091a8efeab5039156579fd925f19c69cccc6471",
+    "https://esm.sh/@supabase/supabase-js@2.120.0/denonext/supabase-js.mjs": "26ab6371b856250feb1ce1798824e56b88b38edc88863cffc697ca2e6fe424a7",
     "https://esm.sh/bufferutil@4.0.9/denonext/bufferutil.mjs": "13dca4d5bb2c68cbe119f880fa3bd785b9a81a8e02e0834dae604b4b85295cd8",
     "https://esm.sh/bufferutil@4.0.9?target=denonext": "e32574569ab438facfcc3f412c659b0719bbf05477136ca176938c9a3ac45125",
+    "https://esm.sh/iceberg-js@0.8.1/denonext/iceberg-js.mjs": "d839d81a2e3966500ca2cdd0c1cb458e9608bacfc91f7bb67a69b2e878dcdb4f",
+    "https://esm.sh/iceberg-js@0.8.1?target=denonext": "58c849d7fe2bf4eca4a84eb501e83c161a7d8c34ca1bec15a962b3bec3062633",
     "https://esm.sh/node-gyp-build@4.8.4/denonext/node-gyp-build.mjs": "9a86f2d044fc77bd60aaa3d697c2ba1b818da5fb1b9aaeedec59a40b8e908803",
     "https://esm.sh/node-gyp-build@4.8.4?target=denonext": "261a6cedf1fdbf159798141ba1e2311ac1510682c5c8b55dacc8cf5fdee4aa06",
+    "https://esm.sh/openai@7.72.0": "1ee9d9e9f258aa4a278894472a864a2f7b94f15bb6728597056a20075e3e1539",
+    "https://esm.sh/openai@7.72.0/denonext/azure.mjs": "50d24d29f23694f74e095934254d61f39e570d453a20a27d8ccf2802b9f4f185",
+    "https://esm.sh/openai@7.72.0/denonext/bedrock.mjs": "68237926bbfd47d580a72380b505934e98c43108c864b7eb25c4ccc84394736b",
+    "https://esm.sh/openai@7.72.0/denonext/client.mjs": "67cf033f8fdfca28dfb403a8ff3004a0b5aa917173f8d5d8ef07735fa2b7f096",
+    "https://esm.sh/openai@7.72.0/denonext/core/api-promise.mjs": "d57304694930b1464732dbbe3b38c4806ba7d317bac54af63fa597cb7c0cc711",
+    "https://esm.sh/openai@7.72.0/denonext/core/error.mjs": "6d3ad3e40f09728df6f7e9e60b6574d225888bc4eeea0998aa38397ff99d2976",
+    "https://esm.sh/openai@7.72.0/denonext/core/pagination.mjs": "adb3e1bcfea15ebcdd1c557cb75b6c4e7b587f983362a9ae321f94606e74c7f4",
+    "https://esm.sh/openai@7.72.0/denonext/core/resource.mjs": "41536a5cbe97e44eaba60046b357a5e441fdc13a69f9da63976f05a6849cc168",
+    "https://esm.sh/openai@7.72.0/denonext/core/streaming.mjs": "474b46385b11b6e6861c981b7655d4ea9485237a127acf3131cb4d31c4deb405",
+    "https://esm.sh/openai@7.72.0/denonext/core/uploads.mjs": "5fbedbcdab8fea5df61ef37ccde3f7cb921a1dd217f46bdbe0cc0c5cc34c29f5",
+    "https://esm.sh/openai@7.72.0/denonext/error.mjs": "e6eb96c552414c9d4a6b9957eb441d32cb8e2ad2587b3c5aaa75fcb7a55f24d8",
+    "https://esm.sh/openai@7.72.0/denonext/internal/bedrock.mjs": "621fc14a6c63eecd0d27d1ce991ac3b87b287d58c41bec0a06d3ce21a2728179",
+    "https://esm.sh/openai@7.72.0/denonext/internal/data-residency.mjs": "c3fb11fa7b09c22b9f6325b61969c25e205d4c7417911ef503378ca02ef7d442",
+    "https://esm.sh/openai@7.72.0/denonext/internal/detect-platform.mjs": "b512c784b995b82545957bb541e043ba230c39cf27ef9611cd53662d2942f514",
+    "https://esm.sh/openai@7.72.0/denonext/internal/errors.mjs": "b7eccca5e72cd26ac92b6e7a47413f170c0b4590e8d6f952ed52ad7b66986b33",
+    "https://esm.sh/openai@7.72.0/denonext/internal/headers.mjs": "392a13db634f9759a7f421cdf42f8767d4406a9f8808f00d608d9fa06d9ce844",
+    "https://esm.sh/openai@7.72.0/denonext/internal/parse.mjs": "cc0fc68743c82ec72fb60e58bfc708451f1ec4f435c2fdb617a2e9631491e992",
+    "https://esm.sh/openai@7.72.0/denonext/internal/realtime-credentials.mjs": "09707fe74d884106a5e372204db836ca28c2628f02d635df36767e3081c9916e",
+    "https://esm.sh/openai@7.72.0/denonext/internal/request-options.mjs": "4f75dc9ae6ff649cefbaaa60fd7c4753e909e0f465ed9dfa91d0f638340d6bcd",
+    "https://esm.sh/openai@7.72.0/denonext/internal/shims.mjs": "2359cfc9a5f9c03b07bdc2cf17c1a2312923daf3823999d5e7075e265f842bf9",
+    "https://esm.sh/openai@7.72.0/denonext/internal/tslib.mjs": "423120efc6f54da208056bc1f4aa4dad61e94e7d5bcd18666cc5b1cf9dc921e9",
+    "https://esm.sh/openai@7.72.0/denonext/internal/uploads.mjs": "cecf920a9dff10f9fadd3af0aa99a3f28bdce5bc8b3b8a97136677796e81e615",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils.mjs": "3c44592bcc87d79b7cd2c6ec755150699f6ec3c70ff8a3d7c1d85f0855cf8707",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/base64.mjs": "a19a1e72a7aa22c208b3d3670c96bec392093fd0fec1a5b7bff4ac047953c8bc",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/bytes.mjs": "c884a0fbd9d8d88ab23a9386a9c9f8c64d0fea1a9fe0c6291eac498caf7207b3",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/env.mjs": "407bda3600475d9d8765a07e6a764e4c1ee15a75f2ceeb4b0b132032b8ab6650",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/log.mjs": "ba18098f64b9cf70593a50c22cd3b38eea7825497384394ae34431d88ea3ad1c",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/path.mjs": "6ba6c01e3efdb3ab69424d3ccdc62fb9e0eec09922b395c50742e7b9a7dd5bf9",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/query.mjs": "9cc0c152f9999d8ca7bc213d7062c3313a45bb16be025d9a756e1aefe5194e6a",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/sleep.mjs": "5ebad4988a17552fb83d31acc9517c14733e93be72c4a1899e62e7be3def33c0",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/uuid.mjs": "a50b719296990efb4eb2a52c43324a25d27e50e2c66117b36eeb1337621fa037",
+    "https://esm.sh/openai@7.72.0/denonext/internal/utils/values.mjs": "5b1c48d2a98cc21c4254b30b6517152c27554caa41d53aa7fd902e12d4c511da",
+    "https://esm.sh/openai@7.72.0/denonext/internal/ws.mjs": "e6d4afdb92a527cda1e188f235a63a7d02bad7e0c357f1e627480c6055c9c2fd",
+    "https://esm.sh/openai@7.72.0/denonext/lib/AbstractChatCompletionRunner.mjs": "66e304c4e9cd3aecf68e426500f0a11026e6415c17905ede11a025c715b33681",
+    "https://esm.sh/openai@7.72.0/denonext/lib/EventStream.mjs": "6dba4100e548ffaede61eaa388ab571a6d4df9252ec8b8d3be8c9aa4e408f841",
+    "https://esm.sh/openai@7.72.0/denonext/lib/ResponsesParser.mjs": "0fc4ecc99fc72ea0225b944bba588d1f4928bdd223556b0307b82b6d333c4cfb",
+    "https://esm.sh/openai@7.72.0/denonext/lib/RunnableFunction.mjs": "9d45c461b0ef9a2e0b4eed403d7afe91cf0bf0a32deee07618e0ed9f35149412",
+    "https://esm.sh/openai@7.72.0/denonext/lib/beta/agents/agent-turn-result.mjs": "20ca442aa156de4889b05681016f4f1a6acc8defc56ea4de584dfaea265edbdb",
+    "https://esm.sh/openai@7.72.0/denonext/lib/chat-completions/streaming.mjs": "9bd63756677110a1247c8f27cbb1318bcce17d4a5eaede4d5e47be4b937f212b",
+    "https://esm.sh/openai@7.72.0/denonext/lib/chatCompletionUtils.mjs": "5942f753582a171b29c6f82cb9f94444f6ebfc9fc7a02ac084465ef78d38dbf5",
+    "https://esm.sh/openai@7.72.0/denonext/lib/parser.mjs": "6158d27bbd921b5f5ae664823443a8a214830b5493f9a64f874bf55ee9426c67",
+    "https://esm.sh/openai@7.72.0/denonext/lib/polling.mjs": "db7a1aa78b19cc6546f3a899abee913710f1c4410597e5fe21e40c99a173dcf5",
+    "https://esm.sh/openai@7.72.0/denonext/openai.mjs": "7c1ad097dd72d223d10009da9f211a60666a478bb1ac671382c297451c38ded2",
+    "https://esm.sh/openai@7.72.0/denonext/resources/admin/admin.mjs": "2dd794d7a5615151fca2cae6bab129c6729ebeba2cf2198be2248f12d324b1e7",
+    "https://esm.sh/openai@7.72.0/denonext/resources/audio/audio.mjs": "07078b2f648b99b3ba84c5c3feef9eee1d33762ad3c3829c111821c83df548c8",
+    "https://esm.sh/openai@7.72.0/denonext/resources/batches.mjs": "b3126487fb480f6fe26e1adbf0ebba692a0f84709c35fa292c6bd35921f4b4a0",
+    "https://esm.sh/openai@7.72.0/denonext/resources/beta/beta.mjs": "e08c105112faf82079826c95b40f4c5791bb6bee8048ea2865cba2283d62a426",
+    "https://esm.sh/openai@7.72.0/denonext/resources/chat/chat.mjs": "8a89d0162b903abe33146a6d790f6d097b3462a86664dbe8b9bd74fbaa8809f6",
+    "https://esm.sh/openai@7.72.0/denonext/resources/chat/completions/completions.mjs": "9969bb13e63f21823e953448fa9fcff302aafd3248789beeedd25185cc89aac0",
+    "https://esm.sh/openai@7.72.0/denonext/resources/chat/completions/index.mjs": "c542f8954fc0ebd1918dd8d84b0cced30b78e6ecbf142d8ee3bd858e962e299b",
+    "https://esm.sh/openai@7.72.0/denonext/resources/chat/completions/messages.mjs": "abd68e0f6833a9f529787ce5923e9253b33b99ed8c29fdca231131d399846ce4",
+    "https://esm.sh/openai@7.72.0/denonext/resources/completions.mjs": "c22d0afbc471b3efa2c2c278be38960d3a3d2d46839cb4b50001a24b352c7c17",
+    "https://esm.sh/openai@7.72.0/denonext/resources/containers/containers.mjs": "afa31aa89aa7fb01baaa96df73f322d1dc9e8a0c36cdf38c1a8c94e4b7523a43",
+    "https://esm.sh/openai@7.72.0/denonext/resources/content-provenance-checks.mjs": "2a7936024f9129a650351466480a5ec2195262a8394fbb4870a46903f2582cbd",
+    "https://esm.sh/openai@7.72.0/denonext/resources/conversations/conversations.mjs": "37bd7047ede56d790ea6b74642edf37cfde7fc69b84073fc723fb0461be43d6a",
+    "https://esm.sh/openai@7.72.0/denonext/resources/decisions.mjs": "a63ed079f1ed2e21ba2568ada423143703d54e5443577e0c86b5cb518d5b880a",
+    "https://esm.sh/openai@7.72.0/denonext/resources/embeddings.mjs": "6bcd1c3217eb4f40ee1c36a9d88ac77a760832747e785a3d957872e0f6b9679d",
+    "https://esm.sh/openai@7.72.0/denonext/resources/evals/evals.mjs": "42eb3ce6ce7264c139501691d9c7155b3f30ad72c9a400f3e0529e173ac99846",
+    "https://esm.sh/openai@7.72.0/denonext/resources/files.mjs": "aadc68285564cd1403b1ed686efad11294b543e92bc5c6257c6807c1fcd36f18",
+    "https://esm.sh/openai@7.72.0/denonext/resources/fine-tuning/fine-tuning.mjs": "b72dd7351060ef01f9804e73d9f9c4cd2ab769a1eeb00922f626440aa8f71f67",
+    "https://esm.sh/openai@7.72.0/denonext/resources/graders/graders.mjs": "c1a6c9b787e883b0a40972b22d2b7111aca1d00e14e257ea437ee1da01ea8737",
+    "https://esm.sh/openai@7.72.0/denonext/resources/images.mjs": "73d5c193854b9a7b8a7ac568886110e5fe6d32434c069eaf0d54a02b982b3dd8",
+    "https://esm.sh/openai@7.72.0/denonext/resources/index.mjs": "533ae895da47a2890b5cdbbd0bdd5161ae965c8b9eda3d229fac3f96a1b5aa17",
+    "https://esm.sh/openai@7.72.0/denonext/resources/live/live.mjs": "2fe332ab23d007e2a0059c7140eed54ee49b8fc4154d3076db0af87911d290ab",
+    "https://esm.sh/openai@7.72.0/denonext/resources/models.mjs": "18cf0c6385653142887aea51473c86ddc579faf0c9cbe7d64b0714997ef4e21d",
+    "https://esm.sh/openai@7.72.0/denonext/resources/moderations.mjs": "3e294c63dc3010415aef946a54fbf5d02eb74c8a608c9f6b617ba7f8aeb64234",
+    "https://esm.sh/openai@7.72.0/denonext/resources/realtime/realtime.mjs": "961d644d45ebbfe47c285196f2fbb573c1497a701f76ce7b7bd1ba16fc6c5fa8",
+    "https://esm.sh/openai@7.72.0/denonext/resources/responses/responses.mjs": "908ff0a912ce90940de7116cec7d646607d668000b3ca00ef5aaef7155975e84",
+    "https://esm.sh/openai@7.72.0/denonext/resources/safety/safety.mjs": "951ab61333c9c7f023b0f88ff2f4613d2f5c93012d07e1215e15195a841d3b4a",
+    "https://esm.sh/openai@7.72.0/denonext/resources/skills/skills.mjs": "4efcfa83133551f97c8fc5bc55b58dfb14a9d6c095bc26fd6fd1da0a1c791d46",
+    "https://esm.sh/openai@7.72.0/denonext/resources/uploads/uploads.mjs": "215de3bcc0af08493d012523d5909a2094f98e137f5e69bb7c4fb4a36124efe7",
+    "https://esm.sh/openai@7.72.0/denonext/resources/vector-stores/vector-stores.mjs": "55364011f0acaf2c86e569d3feecca3e1b2506553df69ba35cb4cd5762c3364d",
+    "https://esm.sh/openai@7.72.0/denonext/resources/videos.mjs": "8c7d399ca1743f17bc843699ba2702d621cc4cd2e41346bcf16d1be35e813517",
+    "https://esm.sh/openai@7.72.0/denonext/resources/webhooks/webhooks.mjs": "231cd28fb1fb7f10db1805aba1ff19ab41493440ca987ad9124812f41fda63e5",
+    "https://esm.sh/openai@7.72.0/denonext/streaming.mjs": "ff29e93aeaae70002dbc41707f35bf4f57a101560f4cfda7d7205bc08d17f46c",
+    "https://esm.sh/openai@7.72.0/denonext/version.mjs": "c08e1239eb83fdf616941989bf4a9c1adfd3e8855329a358ca21250cfc440f01",
     "https://esm.sh/tr46@0.0.3/denonext/tr46.mjs": "5753ec0a99414f4055f0c1f97691100f13d88e48a8443b00aebb90a512785fa2",
     "https://esm.sh/tr46@0.0.3?target=denonext": "19cb9be0f0d418a0c3abb81f2df31f080e9540a04e43b0f699bce1149cba0cbb",
+    "https://esm.sh/tslib@2.8.1/denonext/tslib.mjs": "c38da5dd6da6281964435002ce204cd586634fe3bdfb24a0ee116f48cf3292e9",
     "https://esm.sh/utf-8-validate@6.0.5/denonext/utf-8-validate.mjs": "66b8ea532a0c745068f5b96ddb1bae332c3036703243541d2e89e66331974d98",
     "https://esm.sh/utf-8-validate@6.0.5?target=denonext": "071bc33ba1a58297e23a34d69dd589fd06df04b0f373b382ff5da544a623f271",
     "https://esm.sh/webidl-conversions@3.0.1/denonext/webidl-conversions.mjs": "54b5c2d50a294853c4ccebf9d5ed8988c94f4e24e463d84ec859a866ea5fafec",
@@ -76,5 +507,10 @@
     "https://esm.sh/whatwg-url@5.0.0?target=denonext": "f001a2cadf81312d214ca330033f474e74d81a003e21e8c5d70a1f46dc97b02d",
     "https://esm.sh/ws@8.18.1/denonext/ws.mjs": "732cae76ba0acb311a561003d2f7ef569293cb9159d67dd800ab346b84f80432",
     "https://esm.sh/ws@8.18.1?target=denonext": "e99b670fc49b38e15a7576ddcd5bb01e123fe9b3a017db7f97898127811b4e27"
+  },
+  "workspace": {
+    "dependencies": [
+      "npm:@supabase/supabase-js@2.120.0"
+    ]
   }
 }

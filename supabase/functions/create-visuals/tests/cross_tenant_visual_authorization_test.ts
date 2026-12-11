@@ -10,7 +10,7 @@
 // (src/internal/database/postgres/scope.ts) do, then runs the product policies.
 
 import { createClient } from "@supabase/supabase-js";
-import { assertEquals } from "https://deno.land/std@0.208.0/assert/mod.ts";
+import { assertEquals } from "jsr:@std/assert@1.0.19";
 
 const SUPABASE_URL = "http://127.0.0.1:54321";
 const SERVICE_ROLE_KEY = "test-service-role-key";

@@ -3,11 +3,11 @@
 ## Core Technologies
 
 ### Frontend
-- React 19.0.0
-- React Router 7.2.0
-- TypeScript 5.7.2
-- Tailwind CSS 4.0.0
-- Vite 5.4.11 (Build tool)
+- React 19.3.1
+- React Router 7.18.7
+- TypeScript 7.0.2
+- Tailwind CSS 4.3.5
+- Vite 8.4.2 (Build tool)
 
 ### Backend & Database
 - Supabase (Backend as a Service)
@@ -34,7 +34,7 @@
 ## Development Environment
 
 ### Node.js Requirements
-- Node.js version: 20.x
+- Node.js version: 26.x (active LTS, end of life 2029-04-30)
 - Package manager: npm/yarn/pnpm
 
 ### Required Environment Variables
@@ -55,26 +55,24 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ### Production Dependencies
 ```json
 {
-  "@react-router/node": "^7.2.0",
-  "@react-router/serve": "^7.2.0",
-  "@supabase/supabase-js": "^2.49.1",
-  "react": "^19.0.0",
-  "react-dom": "^19.0.0",
-  "react-router": "^7.2.0"
+  "@supabase/supabase-js": "^2.120.0",
+  "react": "^19.3.1",
+  "react-dom": "^19.3.1",
+  "react-router-dom": "^7.18.7"
 }
 ```
 
 ### Development Dependencies
 ```json
 {
-  "@react-router/dev": "^7.2.0",
-  "@tailwindcss/vite": "^4.0.0",
-  "@types/node": "^20",
-  "@types/react": "^19.0.1",
-  "@types/react-dom": "^19.0.1",
-  "tailwindcss": "^4.0.0",
-  "typescript": "^5.7.2",
-  "vite": "^5.4.11"
+  "@tailwindcss/vite": "^4.3.5",
+  "@types/node": "^26",
+  "@types/react": "^19.3.3",
+  "@types/react-dom": "^19.3.0",
+  "@vitejs/plugin-react": "^6.3.1",
+  "tailwindcss": "^4.3.5",
+  "typescript": "^7.0.2",
+  "vite": "^8.4.2"
 }
 ```
 
