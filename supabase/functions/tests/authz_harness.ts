@@ -282,6 +282,7 @@ export async function startHarness(): Promise<Harness> {
     "supabase/migrations/0007_add_deep_research.sql",
     "supabase/migrations/0008_add_research_fields.sql",
     "supabase/migrations/0009_add_vector_store_id.sql",
+    "supabase/migrations/0015_limit_grant_application_description.sql",
   ];
   for (const migration of migrations) {
     await psqlFile("fundflow_authz", new URL(migration, ROOT).pathname);

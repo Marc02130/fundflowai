@@ -12,6 +12,33 @@ import { EdgeFunctionError, ERROR_CODES } from './errors.ts';
 // Re-export types
 export type { AssistantCreateParams, Message };
 
+// Must match grant_applications_description_length in
+// supabase/migrations/0015_limit_grant_application_description.sql
+export const MAX_GRANT_DESCRIPTION_LENGTH = 10000;
+
+/**
+ * Rejects a grant description that is not text or is longer than
+ * MAX_GRANT_DESCRIPTION_LENGTH, before it is placed in any OpenAI request.
+ * Rows stored before the database limit existed are refused here as well.
+ */
+export function assertGrantDescriptionLength(description: unknown): void {
+  if (description === null || description === undefined) return;
+  if (typeof description !== 'string') {
+    throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'Grant description must be text');
+  }
+  // Count code points like char_length; a code point is at most two UTF-16 units
+  if (
+    description.length > MAX_GRANT_DESCRIPTION_LENGTH &&
+    (description.length > 2 * MAX_GRANT_DESCRIPTION_LENGTH ||
+      [...description].length > MAX_GRANT_DESCRIPTION_LENGTH)
+  ) {
+    throw new EdgeFunctionError(
+      ERROR_CODES.INVALID_INPUT,
+      `Grant description must be at most ${MAX_GRANT_DESCRIPTION_LENGTH} characters`
+    );
+  }
+}
+
 // Initialize OpenAI client with v2 Assistants API support
 export const assistantClient = new OpenAI({
   apiKey: Deno.env.get('OPENAI_API_KEY'),
