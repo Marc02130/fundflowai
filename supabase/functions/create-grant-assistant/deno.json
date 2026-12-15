@@ -8,7 +8,8 @@
     "openai": "https://esm.sh/openai@7.72.0",
     "errors": "../shared/errors.ts",
     "openai_assistant": "../shared/openai_assistant.ts",
-    "auth": "../shared/auth.ts"
+    "auth": "../shared/auth.ts",
+    "research_limits": "../shared/research_limits.ts"
   },
   "compilerOptions": {
     "allowJs": true,
