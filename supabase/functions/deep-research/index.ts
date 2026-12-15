@@ -11,6 +11,7 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
 import { assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, claimApplicationThread, type AssistantCreateParams, type Message } from 'openai_assistant'
+import { assertResearchTextWithinLimit } from 'research_limits'
 
 // Define CORS headers
 const corsHeaders = {
@@ -74,6 +75,8 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
     // Initialize research if requested
     if (body.initialize && body.context) {
       console.log('Initializing research...');
+
+      assertResearchTextWithinLimit(body.context.description, 'Research description');
 
       // Verify we have the required resources
       if (!application.research_assistant_id) {
@@ -169,7 +172,7 @@ ${body.context.description}`;
       // Get the latest interaction
       const { data: latestInteraction, error: interactionError } = await userClient
         .from('grant_application_deep_research')
-        .select('*')
+        .select('interaction_type, content')
         .eq('grant_application_id', application.id)
         .order('created_at', { ascending: false })
         .limit(1)
@@ -182,6 +185,8 @@ ${body.context.description}`;
       if (latestInteraction.interaction_type !== 'user_response') {
         throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'Latest interaction must be a user response');
       }
+
+      assertResearchTextWithinLimit(latestInteraction.content, 'Research message');
 
       try {
         // Send user's message to the thread

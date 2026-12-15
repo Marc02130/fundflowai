@@ -2,6 +2,13 @@ import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
 import { assistantClient, createAssistant, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant'
+import {
+  assertResearchTextWithinLimit,
+  researchTextBytes,
+  tooLarge,
+  MAX_RESEARCH_HISTORY_ROWS,
+  MAX_RESEARCH_PROMPT_BYTES
+} from 'research_limits'
 
 // Define CORS headers
 const corsHeaders = {
@@ -55,15 +62,38 @@ async function handleRequest(context: HandlerContext): Promise<Response> {
       throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'Research not initialized');
     }
 
+    if (appData.description !== null) {
+      assertResearchTextWithinLimit(appData.description, 'Application description');
+    }
+
     // Get all interactions in chronological order
     const { data: interactions, error: intError } = await userClient
       .from('grant_application_deep_research')
-      .select('*')
+      .select('interaction_type, content, created_at')
       .eq('grant_application_id', appData.id)
-      .order('created_at', { ascending: true });
+      .order('created_at', { ascending: true })
+      .limit(MAX_RESEARCH_HISTORY_ROWS + 1);
 
     if (intError) {
       throw new EdgeFunctionError(ERROR_CODES.DB_ERROR, 'Failed to get interactions', intError);
+    }
+
+    if (interactions.length > MAX_RESEARCH_HISTORY_ROWS) {
+      throw new EdgeFunctionError(
+        ERROR_CODES.INVALID_INPUT,
+        `Research history exceeds ${MAX_RESEARCH_HISTORY_ROWS} interactions`,
+        { limit_rows: MAX_RESEARCH_HISTORY_ROWS },
+        413
+      );
+    }
+
+    let historyBytes = 0;
+    for (const interaction of interactions) {
+      assertResearchTextWithinLimit(interaction.content, 'Research interaction');
+      historyBytes += researchTextBytes(interaction.content, MAX_RESEARCH_PROMPT_BYTES);
+      if (historyBytes > MAX_RESEARCH_PROMPT_BYTES) {
+        throw tooLarge('Research history', MAX_RESEARCH_PROMPT_BYTES);
+      }
     }
 
     // Create report generation prompt
@@ -104,6 +134,8 @@ ${interactions.map(int => `
 [${int.interaction_type.toUpperCase()} - ${new Date(int.created_at).toISOString()}]
 ${int.content}
 `).join('\n\n')}`;
+
+    assertResearchTextWithinLimit(reportPrompt, 'Research report prompt', MAX_RESEARCH_PROMPT_BYTES);
 
     // Send report generation request to OpenAI
     await addMessage(appData.openai_thread_id, reportPrompt);
