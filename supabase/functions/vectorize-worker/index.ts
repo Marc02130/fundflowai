@@ -25,6 +25,11 @@ const CLAIM_LEASE_MS = 15 * 60 * 1000;
 // Same as MAX_FILE_SIZE in extract-text and the extracted_text CHECK constraints
 const MAX_EXTRACTED_TEXT_BYTES = 10 * 1024 * 1024;
 
+// processing_logs is writable only by the service role, so these events are the
+// trusted record of which OpenAI files each document owns
+const OPENAI_FILES_UPLOADED_EVENT = 'OpenAI chunk files uploaded';
+const OPENAI_FILES_DELETED_EVENT = 'OpenAI chunk files deleted';
+
 class OversizedTextError extends Error {}
 
 // Initialize clients
@@ -170,12 +175,73 @@ async function generateEmbedding(text: string): Promise<Array<{text: string, vec
   return embeddings;
 }
 
+async function logOpenAIFiles(documentId: string, event: string, fileIds: string[]): Promise<void> {
+  const { error } = await supabase.rpc('log_processing_event', {
+    p_document_id: documentId,
+    p_document_type: 'application',
+    p_event: event,
+    p_details: { openai_file_ids: fileIds }
+  });
+  if (error) throw error;
+}
+
+async function loggedOpenAIFiles(documentId: string, event: string): Promise<string[]> {
+  const { data, error } = await supabase
+    .from('processing_logs')
+    .select('details')
+    .eq('document_id', documentId)
+    .eq('document_type', 'application')
+    .eq('event', event);
+  if (error) throw error;
+  return (data ?? []).flatMap((row: { details: { openai_file_ids?: unknown } | null }) => {
+    const ids = row.details?.openai_file_ids;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string') : [];
+  });
+}
+
+function isNotFound(error: unknown): boolean {
+  return (error as { status?: number } | null)?.status === 404;
+}
+
+/**
+ * Deletes the OpenAI files earlier passes uploaded for this document. Throws if
+ * any of them could not be deleted, so the caller uploads nothing new.
+ */
+async function deleteDocumentOpenAIFiles(documentId: string): Promise<void> {
+  const [uploaded, deleted] = await Promise.all([
+    loggedOpenAIFiles(documentId, OPENAI_FILES_UPLOADED_EVENT),
+    loggedOpenAIFiles(documentId, OPENAI_FILES_DELETED_EVENT)
+  ]);
+  const alreadyDeleted = new Set(deleted);
+  const retained = [...new Set(uploaded)].filter((id) => !alreadyDeleted.has(id));
+  if (!retained.length) return;
+
+  const results = await Promise.allSettled(retained.map((id) => assistantClient.files.delete(id)));
+  const removed = retained.filter((_, i) => {
+    const result = results[i];
+    return result.status === 'fulfilled' || isNotFound(result.reason);
+  });
+  if (removed.length) {
+    await logOpenAIFiles(documentId, OPENAI_FILES_DELETED_EVENT, removed);
+  }
+  if (removed.length < retained.length) {
+    throw new Error(`Could not delete ${retained.length - removed.length} previous OpenAI files for document ${documentId}`);
+  }
+  console.log(`Deleted ${removed.length} previous OpenAI files for document ${documentId}`);
+}
+
+async function deleteOpenAIFiles(fileIds: string[]): Promise<void> {
+  await Promise.allSettled(fileIds.map((id) => assistantClient.files.delete(id)));
+}
+
 async function addChunksToOpenAIVectorStore(
   chunks: Array<{text: string}>, 
   grantApplicationId: string, 
   documentId: string
 ): Promise<string> {
   console.log(`Adding ${chunks.length} chunks to OpenAI vector store for application ${grantApplicationId}`);
+
+  await deleteDocumentOpenAIFiles(documentId);
   
   // Check if vector store exists for this application
   const { data: application, error: appError } = await supabase
@@ -248,7 +314,7 @@ async function addChunksToOpenAIVectorStore(
   
   // Create OpenAI files from chunks
   console.log('Creating OpenAI files from chunks...');
-  const filePromises = chunks.map(async (chunk, index) => {
+  const uploads = await Promise.allSettled(chunks.map(async (chunk, index) => {
     const file = await assistantClient.files.create({
       file: new File(
         [chunk.text],
@@ -258,9 +324,21 @@ async function addChunksToOpenAIVectorStore(
       purpose: 'assistants'
     });
     return file.id;
-  });
-  
-  const fileIds = await Promise.all(filePromises);
+  }));
+  const fileIds = uploads.flatMap((upload) => upload.status === 'fulfilled' ? [upload.value] : []);
+  const failedUpload = uploads.find((upload): upload is PromiseRejectedResult => upload.status === 'rejected');
+  if (failedUpload) {
+    await deleteOpenAIFiles(fileIds);
+    throw failedUpload.reason;
+  }
+
+  // Record the files before attaching them so a later pass can always delete them
+  try {
+    await logOpenAIFiles(documentId, OPENAI_FILES_UPLOADED_EVENT, fileIds);
+  } catch (logError) {
+    await deleteOpenAIFiles(fileIds);
+    throw logError;
+  }
   console.log(`Created ${fileIds.length} OpenAI files`);
   
   // Add files to vector store in batches
@@ -315,6 +393,13 @@ async function processDocument(queueItem: QueueItem): Promise<boolean> {
     const vectorTable = document_type === 'application'
       ? 'grant_application_document_vectors'
       : 'grant_application_section_document_vectors';
+
+    // Replace, rather than add to, the vectors of earlier passes
+    const { error: clearError } = await supabase
+      .from(vectorTable)
+      .delete()
+      .eq('document_id', doc.id);
+    if (clearError) throw clearError;
 
     // Store each chunk's vector
     for (const { text, vector } of embeddings) {
