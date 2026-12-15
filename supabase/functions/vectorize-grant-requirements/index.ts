@@ -288,7 +288,6 @@ Deno.serve(async (req) => {
       .filter((entry, index) =>
         entry.url && urls.findIndex((other) => other.url === entry.url) === index
       )
-      .slice(0, MAX_REQUIREMENT_URLS)
 
     // Saves downloading URLs this application already imported. The ledger's
     // primary key, claimed below, is what actually prevents a second copy.
@@ -303,16 +302,25 @@ Deno.serve(async (req) => {
       }
     }
 
+    // Cap new downloads per call. Already-imported URLs do not consume the cap,
+    // so a later call can import the rest until the daily quota.
+    const pendingUrls = uniqueUrls.filter((entry) => !alreadyImported.has(entry.url))
+    const batch = pendingUrls.slice(0, MAX_REQUIREMENT_URLS)
+
     // Process all URLs
     const results = []
     const errors = []
     const skipped = []
-
-    for (const urlInfo of uniqueUrls) {
-      if (alreadyImported.has(urlInfo.url)) {
-        skipped.push({ url: urlInfo.url, source: urlInfo.source, reason: 'already_imported' })
-        continue
+    for (const entry of uniqueUrls) {
+      if (alreadyImported.has(entry.url)) {
+        skipped.push({ url: entry.url, source: entry.source, reason: 'already_imported' })
       }
+    }
+    for (const entry of pendingUrls.slice(MAX_REQUIREMENT_URLS)) {
+      skipped.push({ url: entry.url, source: entry.source, reason: 'import_limit' })
+    }
+
+    for (const urlInfo of batch) {
       try {
         // Generate a unique document ID using native crypto API
         const documentId = crypto.randomUUID()
