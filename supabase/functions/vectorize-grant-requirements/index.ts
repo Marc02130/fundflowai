@@ -67,6 +67,49 @@ function determineContentType(url: string): string {
   return extensionToFileType[extension] || 'txt'
 }
 
+// Matches MAX_FILE_SIZE in extract-text and the extracted_text size constraint;
+// anything larger can never be extracted or embedded.
+const MAX_REQUIREMENT_BYTES = 10 * 1024 * 1024
+const MAX_REQUIREMENT_URLS = 20
+const FETCH_TIMEOUT_MS = 30_000
+
+class RequirementTooLargeError extends Error {
+  constructor() {
+    super(`Requirement document must be smaller than ${MAX_REQUIREMENT_BYTES} bytes`)
+  }
+}
+
+async function readCappedBody(response: Response): Promise<Uint8Array> {
+  const declared = Number(response.headers.get('content-length'))
+  if (Number.isFinite(declared) && declared >= MAX_REQUIREMENT_BYTES) {
+    await response.body?.cancel()
+    throw new RequirementTooLargeError()
+  }
+  if (!response.body) return new Uint8Array(0)
+
+  const reader = response.body.getReader()
+  const chunks: Uint8Array[] = []
+  let total = 0
+  while (true) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total >= MAX_REQUIREMENT_BYTES) {
+      await reader.cancel()
+      throw new RequirementTooLargeError()
+    }
+    chunks.push(value)
+  }
+
+  const body = new Uint8Array(total)
+  let offset = 0
+  for (const chunk of chunks) {
+    body.set(chunk, offset)
+    offset += chunk.byteLength
+  }
+  return body
+}
+
 // Function to extract user from request
 async function getUserFromRequest(req: Request) {
   const authHeader = req.headers.get('Authorization');
@@ -241,11 +284,35 @@ Deno.serve(async (req) => {
       }
     }
 
+    const uniqueUrls = urls
+      .filter((entry, index) =>
+        entry.url && urls.findIndex((other) => other.url === entry.url) === index
+      )
+      .slice(0, MAX_REQUIREMENT_URLS)
+
+    // Saves downloading URLs this application already imported. The ledger's
+    // primary key, claimed below, is what actually prevents a second copy.
+    const alreadyImported = new Set<string>()
+    const { data: priorImports } = await supabaseClient
+      .from('grant_application_requirement_imports')
+      .select('source_url')
+      .eq('grant_application_id', application.id)
+    if (Array.isArray(priorImports)) {
+      for (const row of priorImports as { source_url: string }[]) {
+        alreadyImported.add(row.source_url)
+      }
+    }
+
     // Process all URLs
     const results = []
     const errors = []
+    const skipped = []
 
-    for (const urlInfo of urls) {
+    for (const urlInfo of uniqueUrls) {
+      if (alreadyImported.has(urlInfo.url)) {
+        skipped.push({ url: urlInfo.url, source: urlInfo.source, reason: 'already_imported' })
+        continue
+      }
       try {
         // Generate a unique document ID using native crypto API
         const documentId = crypto.randomUUID()
@@ -258,19 +325,23 @@ Deno.serve(async (req) => {
         const response = await fetch(urlInfo.url, {
           headers: {
             'User-Agent': 'FundFlowAI/1.0'
-          }
+          },
+          redirect: 'error',
+          signal: AbortSignal.timeout(FETCH_TIMEOUT_MS)
         })
 
         if (!response.ok) {
+          await response.body?.cancel()
           throw new Error(`Failed to fetch URL: ${response.status} ${response.statusText}`)
         }
 
         // Handle different content types
         const contentType = response.headers.get('content-type') || ''
+        const body = await readCappedBody(response)
         
         if (contentType.includes('text/html')) {
           // For HTML, extract main content
-          const html = await response.text()
+          const html = new TextDecoder().decode(body)
           // Simple content extraction - in production, use a more robust solution
           content = html
             .replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '')
@@ -284,11 +355,32 @@ Deno.serve(async (req) => {
           contentType.includes('application/json')
         ) {
           // For text-based content, just get the text
-          content = await response.text()
+          content = new TextDecoder().decode(body)
         } else {
-          // For binary content (PDFs, DOCs, etc.), get as ArrayBuffer
-          const buffer = await response.arrayBuffer()
-          content = new Uint8Array(buffer)
+          // For binary content (PDFs, DOCs, etc.), keep the raw bytes
+          content = body
+        }
+
+        // Claim the URL for this application before anything is stored or
+        // queued. A duplicate key means another call already imported it.
+        const { error: claimError } = await supabaseClient
+          .from('grant_application_requirement_imports')
+          .insert({
+            grant_application_id: application.id,
+            source_url: urlInfo.url,
+            user_id: user.id
+          })
+
+        if (claimError) {
+          if (claimError.code === '23505') {
+            skipped.push({ url: urlInfo.url, source: urlInfo.source, reason: 'already_imported' })
+            continue
+          }
+          if (claimError.code === 'P0429') {
+            errors.push({ url: urlInfo.url, source: urlInfo.source, error: 'Requirement import limit reached' })
+            break
+          }
+          throw new Error(`Requirement import claim error: ${claimError.message}`)
         }
 
         // Store the document in storage
@@ -364,6 +456,7 @@ Deno.serve(async (req) => {
         grant_application_id,
         vector_store_id,
         processed: results,
+        skipped,
         errors
       }),
       {
