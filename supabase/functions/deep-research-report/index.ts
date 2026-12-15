@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
-import { assistantClient, createAssistant, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant'
+import { assertGrantDescriptionLength, assistantClient, createAssistant, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant'
 
 // Define CORS headers
 const corsHeaders = {
@@ -255,6 +255,7 @@ Deno.serve(async (req) => {
       'id, openai_thread_id, research_assistant_id, description',
       userClient
     );
+    assertGrantDescriptionLength(application.description);
 
     // Process the request with validated data
     return await handleRequest({ userId, application, userClient });

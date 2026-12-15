@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
-import { assistantClient, addMessage, runAssistant, getMessages, claimApplicationThread, type Message } from 'openai_assistant'
+import { assertGrantDescriptionLength, assistantClient, addMessage, runAssistant, getMessages, claimApplicationThread, type Message } from 'openai_assistant'
 
 /**
  * Creates a Supabase client that acts as the calling user, so row level
@@ -511,6 +511,7 @@ Deno.serve({
     if (application.user_id !== userId) {
       throw new EdgeFunctionError(ERROR_CODES.AUTH_ERROR, 'User does not have access to this application');
     }
+    assertGrantDescriptionLength(application.description);
 
     // Process sections sequentially to avoid thread conflicts
     const results = {

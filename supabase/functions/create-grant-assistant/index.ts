@@ -10,6 +10,7 @@ import { createClient } from '@supabase/supabase-js';
 import { validateUserSession, validateUserAccess } from 'auth';
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors';
 import {
+  assertGrantDescriptionLength,
   assistantClient,
   createAssistant,
   createThread,
@@ -479,6 +480,7 @@ Deno.serve(async (req) => {
     if (!body.grant_application_id || !body.grant_type_id) {
       throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'Missing required fields');
     }
+    assertGrantDescriptionLength(body.description);
 
     // Validate user session
     const userId = await validateUserSession(authHeader);

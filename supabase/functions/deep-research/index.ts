@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
-import { assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, claimApplicationThread, type AssistantCreateParams, type Message } from 'openai_assistant'
+import { assertGrantDescriptionLength, assistantClient, createAssistant, createThread, addMessage, runAssistant, getMessages, claimApplicationThread, type AssistantCreateParams, type Message } from 'openai_assistant'
 
 // Define CORS headers
 const corsHeaders = {
@@ -282,6 +282,7 @@ Deno.serve(async (req) => {
     if (!body.application_id) {
       throw new EdgeFunctionError(ERROR_CODES.INVALID_INPUT, 'No application ID provided');
     }
+    assertGrantDescriptionLength(body.context?.description);
 
     // Bind the application once, through the caller's own session, and act only
     // on that row. Later research reads stay on this client; service-role
