@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
-import { assistantClient, addMessage, runAssistant, getMessages, claimApplicationThread, type Message } from 'openai_assistant';
+import { assistantClient, addMessage, runAssistantForOwner, isRunRefused, getMessages, claimApplicationThread, type AssistantRunScope, type Message } from 'openai_assistant';
 
 /**
  * Creates a Supabase client that acts as the calling user, so row level
@@ -227,6 +227,7 @@ async function getApplicationData(supabase: SupabaseClient, applicationId: strin
  * @throws {Error} If review fails
  */
 async function reviewContentWithAssistant(
+  scope: AssistantRunScope,
   threadId: string, 
   assistantId: string, 
   content: string,
@@ -261,7 +262,7 @@ Ensure the content fully complies with all requirements listed above.`;
     await addMessage(threadId, reviewPrompt);
     
     // Run the review assistant
-    await runAssistant(threadId, assistantId);
+    await runAssistantForOwner(scope, threadId, assistantId);
     
     // Get the response
     const messages = await getMessages(threadId, { limit: 1, order: 'desc' });
@@ -340,6 +341,7 @@ Deno.serve(async (request) => {
     console.log("\n=== Validating User Session ===");
     console.log("Starting session validation...");
     const userId = await validateUserSession(authHeader);
+    const runScope: AssistantRunScope = { ownerId: userId, signal: request.signal };
     console.log("Session validated. User ID:", userId);
     const supabase = createUserClient(authHeader);
 
@@ -419,6 +421,7 @@ Deno.serve(async (request) => {
       console.log('Starting review with assistant...');
       
       const finalText = await reviewContentWithAssistant(
+        runScope,
         threadId,
         application.review_assistant_id,
         latestField.ai_output,
@@ -454,6 +457,7 @@ Deno.serve(async (request) => {
       });
     } catch (error) {
       console.error('Error during review process:', error);
+      if (isRunRefused(runScope, error)) throw error;
       
       // Create a new field with the error message
       try {

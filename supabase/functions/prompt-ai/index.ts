@@ -10,7 +10,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import { handleError, EdgeFunctionError, ERROR_CODES } from 'errors';
 import { validateUserSession, validateUserAccess } from 'auth';
-import { assistantClient, addMessage, runAssistant, getMessages, claimApplicationThread, type Message } from 'openai_assistant';
+import { assistantClient, addMessage, runAssistantForOwner, isRunRefused, getMessages, claimApplicationThread, type AssistantRunScope, type Message } from 'openai_assistant';
 
 /**
  * Creates a Supabase client that acts as the calling user, so row level
@@ -330,13 +330,13 @@ async function getApplicationData(supabase: SupabaseClient, applicationId: strin
  * @returns {Promise<string>} Generated content
  * @throws {Error} If generation fails
  */
-async function generateContentWithAssistant(threadId: string, assistantId: string, prompt: string): Promise<string> {
+async function generateContentWithAssistant(scope: AssistantRunScope, threadId: string, assistantId: string, prompt: string): Promise<string> {
   try {
     // Send prompt to assistant
     await addMessage(threadId, prompt);
     
     // Run the assistant
-    await runAssistant(threadId, assistantId);
+    await runAssistantForOwner(scope, threadId, assistantId);
     
     // Get the response
     const messages = await getMessages(threadId, { limit: 1, order: 'desc' });
@@ -363,6 +363,7 @@ async function generateContentWithAssistant(threadId: string, assistantId: strin
  * @throws {Error} If review fails
  */
 async function reviewContentWithAssistant(
+  scope: AssistantRunScope,
   threadId: string, 
   assistantId: string, 
   content: string,
@@ -403,7 +404,7 @@ Ensure the content fully complies with all requirements listed above.`;
     await addMessage(threadId, reviewPrompt);
     
     // Run the review assistant
-    await runAssistant(threadId, assistantId);
+    await runAssistantForOwner(scope, threadId, assistantId);
     
     // Get the response
     const messages = await getMessages(threadId, { limit: 1, order: 'desc' });
@@ -467,6 +468,7 @@ Deno.serve(async (req) => {
 
     // Validate user session
     const userId = await validateUserSession(authHeader);
+    const runScope: AssistantRunScope = { ownerId: userId, signal: req.signal };
     const supabase = createUserClient(authHeader);
 
     // Get section and field data
@@ -565,6 +567,7 @@ Please ensure your response:
       
       // Generate content with writing assistant
       let generatedText = await generateContentWithAssistant(
+        runScope,
         threadId,
         application.writing_assistant_id,
         formattedPrompt
@@ -587,6 +590,7 @@ Please ensure your response:
         
         // Review the content
         finalContent = await reviewContentWithAssistant(
+          runScope,
           threadId,
           application.review_assistant_id,
           generatedText,
@@ -624,6 +628,7 @@ Please ensure your response:
       });
     } catch (error) {
       console.error('Error during content generation:', error);
+      if (isRunRefused(runScope, error)) throw error;
       
       // Update field with error message
       try {

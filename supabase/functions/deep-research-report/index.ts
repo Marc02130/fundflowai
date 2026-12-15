@@ -1,7 +1,7 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { validateUserSession, getOwnedApplication } from 'auth'
 import { EdgeFunctionError, ERROR_CODES, handleError } from 'errors'
-import { assertGrantDescriptionLength, assistantClient, createAssistant, addMessage, runAssistant, getMessages, type Message } from 'openai_assistant'
+import { assertGrantDescriptionLength, assistantClient, createAssistant, addMessage, runAssistantForOwner, getMessages, type Message } from 'openai_assistant'
 import {
   assertResearchTextWithinLimit,
   researchTextBytes,
@@ -37,6 +37,7 @@ interface OwnedApplication {
 
 interface HandlerContext {
   userId: string;
+  signal: AbortSignal;
   application: OwnedApplication;
   userClient: SupabaseClient;
 }
@@ -54,7 +55,7 @@ function createUserClient(authHeader: string): SupabaseClient {
 
 // Main handler function that processes the validated request
 async function handleRequest(context: HandlerContext): Promise<Response> {
-  const { userId, application: appData, userClient } = context;
+  const { userId, signal, application: appData, userClient } = context;
   console.log('Processing report generation for user:', userId);
 
   try {
@@ -139,7 +140,7 @@ ${int.content}
 
     // Send report generation request to OpenAI
     await addMessage(appData.openai_thread_id, reportPrompt);
-    await runAssistant(appData.openai_thread_id, appData.research_assistant_id);
+    await runAssistantForOwner({ ownerId: userId, signal }, appData.openai_thread_id, appData.research_assistant_id);
 
     // Get assistant's response
     const messages = await getMessages(appData.openai_thread_id, { limit: 1, order: 'desc' });
@@ -290,7 +291,7 @@ Deno.serve(async (req) => {
     assertGrantDescriptionLength(application.description);
 
     // Process the request with validated data
-    return await handleRequest({ userId, application, userClient });
+    return await handleRequest({ userId, signal: req.signal, application, userClient });
 
   } catch (error) {
     console.error('Error in deep-research-report:', error);
