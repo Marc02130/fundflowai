@@ -4,7 +4,7 @@
  * @module openai_assistant
  */
 
-import OpenAI from 'https://esm.sh/openai@7.72.0';
+import OpenAI from 'https://esm.sh/openai@7.83.0';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import type { AssistantCreateParams } from 'openai/resources/beta/assistants.mjs';
 import type { Message } from 'openai/resources/beta/threads/messages.mjs';
