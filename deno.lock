@@ -3,28 +3,28 @@
   "workspace": {
     "packageJson": {
       "dependencies": [
-        "npm:@radix-ui/react-slot@^1.5.3",
-        "npm:@supabase/supabase-js@^2.120.0",
+        "npm:@radix-ui/react-slot@^1.5.6",
+        "npm:@supabase/supabase-js@^2.121.0",
         "npm:@tailwindcss/vite@^4.3.5",
-        "npm:@tiptap/react@^3.35.2",
-        "npm:@tiptap/starter-kit@^3.35.2",
+        "npm:@tiptap/react@^3.35.4",
+        "npm:@tiptap/starter-kit@^3.35.4",
         "npm:@types/node@26",
         "npm:@types/react-dom@^19.3.0",
-        "npm:@types/react@^19.3.3",
-        "npm:@vitejs/plugin-react@^6.3.1",
+        "npm:@types/react@^19.3.4",
+        "npm:@vitejs/plugin-react@^6.4.0",
         "npm:class-variance-authority@~0.7.1",
         "npm:clsx@^2.1.1",
-        "npm:langchain@^1.6.11",
-        "npm:lucide-react@^1.90.0",
+        "npm:langchain@^1.6.16",
+        "npm:lucide-react@^1.98.0",
         "npm:mammoth@^1.13.1",
         "npm:react-dom@^19.3.1",
-        "npm:react-router-dom@^7.18.7",
+        "npm:react-router-dom@^7.18.8",
         "npm:react@^19.3.1",
         "npm:sonner@^2.0.8",
         "npm:tailwind-merge@^3.7.3",
         "npm:tailwindcss@^4.3.5",
-        "npm:typescript@^7.0.2",
-        "npm:vite@^8.4.2"
+        "npm:typescript@^7.1.2",
+        "npm:vite@^8.4.6"
       ]
     }
   }

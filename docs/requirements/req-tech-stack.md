@@ -4,10 +4,10 @@
 
 ### Frontend
 - React 19.3.1
-- React Router 7.18.7
-- TypeScript 7.0.2
+- React Router 7.18.8
+- TypeScript 7.1.2
 - Tailwind CSS 4.3.5
-- Vite 8.4.2 (Build tool)
+- Vite 8.4.6 (Build tool)
 
 ### Backend & Database
 - Supabase (Backend as a Service)
@@ -55,10 +55,10 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 ### Production Dependencies
 ```json
 {
-  "@supabase/supabase-js": "^2.120.0",
+  "@supabase/supabase-js": "^2.121.0",
   "react": "^19.3.1",
   "react-dom": "^19.3.1",
-  "react-router-dom": "^7.18.7"
+  "react-router-dom": "^7.18.8"
 }
 ```
 
@@ -67,12 +67,12 @@ VITE_SUPABASE_ANON_KEY=your_supabase_anon_key
 {
   "@tailwindcss/vite": "^4.3.5",
   "@types/node": "^26",
-  "@types/react": "^19.3.3",
+  "@types/react": "^19.3.4",
   "@types/react-dom": "^19.3.0",
-  "@vitejs/plugin-react": "^6.3.1",
+  "@vitejs/plugin-react": "^6.4.0",
   "tailwindcss": "^4.3.5",
-  "typescript": "^7.0.2",
-  "vite": "^8.4.2"
+  "typescript": "^7.1.2",
+  "vite": "^8.4.6"
 }
 ```
 

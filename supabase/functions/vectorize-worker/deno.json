@@ -3,8 +3,8 @@
     "deploy": "supabase functions deploy vectorize-worker"
   },
   "imports": {
-    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.120.0",
-    "openai": "https://esm.sh/openai@7.72.0",
+    "@supabase/supabase-js": "https://esm.sh/@supabase/supabase-js@2.121.0",
+    "openai": "https://esm.sh/openai@7.83.0",
     "openai_assistant": "../shared/openai_assistant.ts",
     "@langchain/text-splitter": "npm:@langchain/textsplitters@1.0.2"
   },

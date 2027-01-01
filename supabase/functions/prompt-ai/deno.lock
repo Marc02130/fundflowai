@@ -1,29 +1,167 @@
 {
-  "version": "4",
-  "remote": {
-    "https://deno.land/std@0.168.0/async/abortable.ts": "80b2ac399f142cc528f95a037a7d0e653296352d95c681e284533765961de409",
-    "https://deno.land/std@0.168.0/async/deadline.ts": "2c2deb53c7c28ca1dda7a3ad81e70508b1ebc25db52559de6b8636c9278fd41f",
-    "https://deno.land/std@0.168.0/async/debounce.ts": "60301ffb37e730cd2d6f9dadfd0ecb2a38857681bd7aaf6b0a106b06e5210a98",
-    "https://deno.land/std@0.168.0/async/deferred.ts": "77d3f84255c3627f1cc88699d8472b664d7635990d5358c4351623e098e917d6",
-    "https://deno.land/std@0.168.0/async/delay.ts": "5a9bfba8de38840308a7a33786a0155a7f6c1f7a859558ddcec5fe06e16daf57",
-    "https://deno.land/std@0.168.0/async/mod.ts": "7809ad4bb223e40f5fdc043e5c7ca04e0e25eed35c32c3c32e28697c553fa6d9",
-    "https://deno.land/std@0.168.0/async/mux_async_iterator.ts": "770a0ff26c59f8bbbda6b703a2235f04e379f73238e8d66a087edc68c2a2c35f",
-    "https://deno.land/std@0.168.0/async/pool.ts": "6854d8cd675a74c73391c82005cbbe4cc58183bddcd1fbbd7c2bcda42b61cf69",
-    "https://deno.land/std@0.168.0/async/retry.ts": "e8e5173623915bbc0ddc537698fa418cf875456c347eda1ed453528645b42e67",
-    "https://deno.land/std@0.168.0/async/tee.ts": "3a47cc4e9a940904fd4341f0224907e199121c80b831faa5ec2b054c6d2eff5e",
-    "https://deno.land/std@0.168.0/fmt/colors.ts": "03ad95e543d2808bc43c17a3dd29d25b43d0f16287fe562a0be89bf632454a12",
-    "https://deno.land/std@0.168.0/http/server.ts": "e99c1bee8a3f6571ee4cdeb2966efad465b8f6fe62bec1bdb59c1f007cc4d155",
-    "https://deno.land/std@0.168.0/testing/_diff.ts": "a23e7fc2b4d8daa3e158fa06856bedf5334ce2a2831e8bf9e509717f455adb2c",
-    "https://deno.land/std@0.168.0/testing/_format.ts": "cd11136e1797791045e639e9f0f4640d5b4166148796cad37e6ef75f7d7f3832",
-    "https://deno.land/std@0.168.0/testing/asserts.ts": "51353e79437361d4b02d8e32f3fc83b22231bc8f8d4c841d86fd32b0b0afe940"
+  "version": "5",
+  "specifiers": {
+    "jsr:@std/assert@1.0.19": "1.0.19",
+    "jsr:@std/internal@^1.0.12": "1.0.14",
+    "npm:@supabase/supabase-js@2.121.0": "2.121.0"
   },
-  "workspace": {
-    "packageJson": {
+  "jsr": {
+    "@std/assert@1.0.19": {
+      "integrity": "eaada96ee120cb980bc47e040f82814d786fe8162ecc53c91d8df60b8755991e",
       "dependencies": [
-        "npm:@supabase/supabase-js@^2.39.0",
-        "npm:deno@^1.40.0",
-        "npm:typescript@5"
+        "jsr:@std/internal"
       ]
+    },
+    "@std/internal@1.0.14": {
+      "integrity": "291516b3d4c35024d6ffbc0a9df5bf4c64116e05b50012cf846710152d2ffdf7"
     }
+  },
+  "npm": {
+    "@supabase/auth-js@2.121.0": {
+      "integrity": "sha512-NFOwPDrGJ+ojtTh2MAph3XRalBpwgCIg39owOxJL/MJGp0MN1SKO//J8N0XVmyA1rzc+xnKBM/NwW8RXdXG8Cw==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/functions-js@2.121.0": {
+      "integrity": "sha512-IS8YaVHLm1CnWgkhc4qKPL5u1/MFTwpWoLviwEHci3vIBcu0k4pTAnTtHcoMEN+AziBdV+TKpAPxOrkU9ByZxA==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/phoenix@0.4.5": {
+      "integrity": "sha512-aAn9H9ovVyeApKy11OWOrrOGq8DV68yWeH4ud2lN9fzn4aO8Zb5GLL9m1pUg9nLqIcT+ZDfAcsZe0E/nqdv2lw=="
+    },
+    "@supabase/postgrest-js@2.121.0": {
+      "integrity": "sha512-g710VW5TFaohikX4W/+ZAdIJ8CmUVgcfgWWwPUSaOjHIylU4suQ47maYmVK4REVfVce4Js/jYAula/MEzqqX4g==",
+      "dependencies": [
+        "tslib"
+      ]
+    },
+    "@supabase/realtime-js@2.121.0": {
+      "integrity": "sha512-gk1Aiil16xCysb78Ek7/jhHQgpHmjEFu0Hcjvox5r4AxP2OmceYIn4BxwiOre0MBjlpiu+A8ywFPSl4teFg58A==",
+      "dependencies": [
+        "@supabase/phoenix",
+        "tslib"
+      ]
+    },
+    "@supabase/storage-js@2.121.0": {
+      "integrity": "sha512-tMkwdlhazVsPlvvtFUmI9Xqa0nxAgaICGd0EvufpygNPZdU9JIVN4TL9VA5ZmABmrpOS7G7LZ2Xe9b0egT0mnw==",
+      "dependencies": [
+        "iceberg-js",
+        "tslib"
+      ]
+    },
+    "@supabase/supabase-js@2.121.0": {
+      "integrity": "sha512-SvsOszZwEBWk3UFlt8uaRcrKjPVnL56rj3qTEVk7FpoB4neJfZac4cc9yKSpvSeYamtJUAL23nkedcfzjAZavQ==",
+      "dependencies": [
+        "@supabase/auth-js",
+        "@supabase/functions-js",
+        "@supabase/postgrest-js",
+        "@supabase/realtime-js",
+        "@supabase/storage-js"
+      ]
+    },
+    "iceberg-js@0.8.1": {
+      "integrity": "sha512-1dhVQZXhcHje7798IVM+xoo/1ZdVfzOMIc8/rgVSijRK38EDqOJoGula9N/8ZI5RD8QTxNQtK/Gozpr+qUqRRA=="
+    },
+    "tslib@2.8.1": {
+      "integrity": "sha512-oJFu94HQb+KVduSUQL7wnpmqnfmLsOA/nAh6b6EH0wCEoK0/mPeXU6c3wKDV83MkOuHPRHtSXKKU99IBazS/2w=="
+    }
+  },
+  "redirects": {
+    "https://esm.sh/iceberg-js@^0.8.1?target=denonext": "https://esm.sh/iceberg-js@0.8.1?target=denonext"
+  },
+  "remote": {
+    "https://esm.sh/@supabase/auth-js@2.121.0/denonext/auth-js.mjs": "f9e2225076aae8752c88f0de630aff6e8fd163afff32dd671204478d2045f8ea",
+    "https://esm.sh/@supabase/functions-js@2.121.0/denonext/functions-js.mjs": "b8247332e3154c0300eb24c41356bf4fea4f75bb241c018af63a31a66f3c861c",
+    "https://esm.sh/@supabase/phoenix@0.4.5/denonext/phoenix.mjs": "40bd2a70829cd847848baac58e635bacd83fd62188f6624b44e2c295341004eb",
+    "https://esm.sh/@supabase/postgrest-js@2.121.0/denonext/postgrest-js.mjs": "0066708a9ebaa45baeb0c1ca2bdfb083b893577bdb095cd8ccca54298de39938",
+    "https://esm.sh/@supabase/realtime-js@2.121.0/denonext/realtime-js.mjs": "2b398598cd2089a996f55e801fba1e313a576c5b7e0d619504af074b3c303264",
+    "https://esm.sh/@supabase/storage-js@2.121.0/denonext/storage-js.mjs": "018c64ec2a1e1a533f45dfcf83522caf9de5e752a8a12a187fce9d98a1206e6a",
+    "https://esm.sh/@supabase/supabase-js@2.121.0": "08b9b5f91e81806f5b8bbeea9951f7e8c271694b56f67faee42af1bb96be1242",
+    "https://esm.sh/@supabase/supabase-js@2.121.0/denonext/dist/tracingRegistry.mjs": "825fb7e6455dc9fc03051737b3e14b7f176d8da10e0bc6e75796a29979032cbb",
+    "https://esm.sh/@supabase/supabase-js@2.121.0/denonext/supabase-js.mjs": "41f3d1525f04317d2a797c22315d1faddd714e2a6741d7388dc4d2098e4fa0bf",
+    "https://esm.sh/iceberg-js@0.8.1/denonext/iceberg-js.mjs": "d839d81a2e3966500ca2cdd0c1cb458e9608bacfc91f7bb67a69b2e878dcdb4f",
+    "https://esm.sh/iceberg-js@0.8.1?target=denonext": "58c849d7fe2bf4eca4a84eb501e83c161a7d8c34ca1bec15a962b3bec3062633",
+    "https://esm.sh/openai@7.83.0": "7db33d5e0e97c5c31b6150bc8f5718cf925f2b2689effa62965d0b0805981377",
+    "https://esm.sh/openai@7.83.0/denonext/azure.mjs": "233235a674d6459e9026de4c127d1bcc2e455e4ea5ea22bd2dd43bf77392f3dd",
+    "https://esm.sh/openai@7.83.0/denonext/bedrock.mjs": "517a4355fa91aeeb0a77ee31f2997200847471aa33902112db71c6fdf31451de",
+    "https://esm.sh/openai@7.83.0/denonext/client.mjs": "34984c7713fcfa95686523d739290d01d2f0e691b767d7470c9a07f3fe502d66",
+    "https://esm.sh/openai@7.83.0/denonext/core/api-promise.mjs": "378c032df28054164abec02fe8c26639d863f1359dd063b0fe2efebada6ee738",
+    "https://esm.sh/openai@7.83.0/denonext/core/error.mjs": "7e4a80c80036f7cae79de9da6894079742e4729c7c79672f12fdcd742ca73400",
+    "https://esm.sh/openai@7.83.0/denonext/core/pagination.mjs": "9097a9ec83ecd363223c4b226467cc0bc9d09a1d76531cba6548d24e6d5c3f99",
+    "https://esm.sh/openai@7.83.0/denonext/core/resource.mjs": "b61badd102feda8e68c840a43ff1ae4ca4e3507c780ee4c216072054d73b5cd9",
+    "https://esm.sh/openai@7.83.0/denonext/core/streaming.mjs": "eb079de7f1c2dba2c18ac897e6d7dd2abab21e8a81817bb9511cf9af0ed1aeae",
+    "https://esm.sh/openai@7.83.0/denonext/core/uploads.mjs": "96afa099da848351842c3e7e9e8ac4f4e4d89c2f6029b33d883e909db7ef5480",
+    "https://esm.sh/openai@7.83.0/denonext/error.mjs": "2de238581357d4f77e55546bb349207ac2eddf79f09e8d1de39c4f261ecd4aa3",
+    "https://esm.sh/openai@7.83.0/denonext/internal/bedrock.mjs": "87eff8956dab68f6dc04629bb5e5189f46fa26b4f3af9a9359be3b4f11692170",
+    "https://esm.sh/openai@7.83.0/denonext/internal/data-residency.mjs": "01b3544dfcde8ec393978dff4e701071c3c8fa2af7a231341e6fe2d10dc72424",
+    "https://esm.sh/openai@7.83.0/denonext/internal/detect-platform.mjs": "9282e5c240f9c5c43c6bb3e3e935fdbf799ea3600fe34f5729ca8328bcb05e1e",
+    "https://esm.sh/openai@7.83.0/denonext/internal/errors.mjs": "d55c4903a58cde193440da28917bdf5cee9293c7086bd3ddaf4cd3cf7ce4853d",
+    "https://esm.sh/openai@7.83.0/denonext/internal/headers.mjs": "e6a5eb5a931a974d6b656a6b0d89df08b8b5a37bfecd53d908329293e1b9034e",
+    "https://esm.sh/openai@7.83.0/denonext/internal/parse.mjs": "f318eac02e5946eb70e201abf3ffef8f2f20aaf7473f15e977e8e224a9fae58f",
+    "https://esm.sh/openai@7.83.0/denonext/internal/query-request-options.mjs": "7551410faadcf9352c0e7acc53aa31b89263b8995b5b4aa8df6e5b450cddf9f0",
+    "https://esm.sh/openai@7.83.0/denonext/internal/realtime-credentials.mjs": "a3bd8239ca77a71d1982dd0016145ad72494e6deddafe081e7310fde1423f8a3",
+    "https://esm.sh/openai@7.83.0/denonext/internal/request-options.mjs": "5203a94b8d2e3cb03fa2158c93e6ff3047be8a83940715781c3db8bca8809831",
+    "https://esm.sh/openai@7.83.0/denonext/internal/shims.mjs": "49ff1d76c5a33e3a2ff69d4db75a5b380d915dadce47d27a5d3de8a6f23220fc",
+    "https://esm.sh/openai@7.83.0/denonext/internal/stream-utils.mjs": "a78380b4963589bb153c66696e67ad19db01b3f11d34eb02f7b59b90990d6b43",
+    "https://esm.sh/openai@7.83.0/denonext/internal/tslib.mjs": "2ed844c103470583938536c92539692fa9bb6292e81f39e8f77d046d1dc70693",
+    "https://esm.sh/openai@7.83.0/denonext/internal/uploads.mjs": "db9f0d1b5fedb73ecda14ef621fa6a6220255b44b60f7cf5827d12b592788207",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils.mjs": "77f20806274dd298d0e77527844ea42b8e184f7ef78ad7f04b46639549c9da0a",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/base64.mjs": "11d6a57d4ed72b0eddbaa9bdd892effc0553208347464518475e415356e8ddf8",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/bytes.mjs": "4da6e39d6b9924b3fd8d91dce75bed836f39f023a1429eb92d3edd6b86586ed7",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/env.mjs": "9c52c66876938aac33128a449dd314d57e7f1b6c5e6b812cb2fd29160ca92ed0",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/log.mjs": "31e76247cadcec91fbc9265dca73ce251517c77fd002a9767cde44729ad0c65e",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/path.mjs": "553839fef5c27458cbfa45f02712bf7b4e7ae5509b68681b3514f83f656a33f1",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/query.mjs": "b818a3e1cc7861708f7417eab2294561cee58d0feb5664fcc4ba82b4f9d26c10",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/sleep.mjs": "16e7864ab8ee9fa0b8e0b2f7e12d85d9b57e333114ca7c2d4e224f1bebcfe1e9",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/uuid.mjs": "93be81b6948e9eab40ebe154751cf6bce3c776e38cabd42367304a504308fd69",
+    "https://esm.sh/openai@7.83.0/denonext/internal/utils/values.mjs": "c4b668ef5a59cc2d56a3f48283ccb4b75b8d1784266eeff3646f0f1e900c2c44",
+    "https://esm.sh/openai@7.83.0/denonext/internal/ws.mjs": "4be624a19b77b941051fb653061f1b8fabacf77a8850ab12ce6cd4c5b0a7022d",
+    "https://esm.sh/openai@7.83.0/denonext/lib/AbstractChatCompletionRunner.mjs": "d425fd3d00f6538091d3d69ebd1a4af999f9bf82f52b1e31dbbdd7185be73851",
+    "https://esm.sh/openai@7.83.0/denonext/lib/EventStream.mjs": "60ce49f15c2b7592b50926f0bb857b4f7ec760d1549b9dc137d131b9a8b6e70b",
+    "https://esm.sh/openai@7.83.0/denonext/lib/ResponsesParser.mjs": "61a3905f62784c8f1cfbc6b0f1999566b478579b98a282ffe89a5e4edc4704a9",
+    "https://esm.sh/openai@7.83.0/denonext/lib/RunnableFunction.mjs": "82c21539f1e63752fa73361ab1778e134f9d86692f8d5800cc238f777aa5dfb9",
+    "https://esm.sh/openai@7.83.0/denonext/lib/beta/agents/agent-turn-result.mjs": "91654aef61d7ecfc223151a09766022ef11c6da02360b9157cbb4af09d5c9197",
+    "https://esm.sh/openai@7.83.0/denonext/lib/chat-completions/streaming.mjs": "fda67e6d730f7836e0e72abd32cf23edc422a0f21f86bbab7e674f681bc643b9",
+    "https://esm.sh/openai@7.83.0/denonext/lib/chatCompletionUtils.mjs": "0ec387acb40394aec7758029cc8631d395fff3e029c55c180522ba51674c5c91",
+    "https://esm.sh/openai@7.83.0/denonext/lib/parser.mjs": "a3f2af911b0461c72943d76a71f7554ca886d04a15d799db9fb0fa9b209608f9",
+    "https://esm.sh/openai@7.83.0/denonext/lib/polling.mjs": "dffb2a8b88284cf1545a3c00e75ae53ded88afffe9d12b73928d881126ab932d",
+    "https://esm.sh/openai@7.83.0/denonext/openai.mjs": "7e06ab0303000315947679a115610414cdb6850fbfe6dc948bc8d06e6bc2e0af",
+    "https://esm.sh/openai@7.83.0/denonext/resources/admin/admin.mjs": "fd4eedc4b6e56923ad1fb622594424ddd2344cc2ce4833709732b460e2fe5e4d",
+    "https://esm.sh/openai@7.83.0/denonext/resources/audio/audio.mjs": "a99a46ec4418766449f65b932f11ecd0eb051650d3a5a15634c5a79ad03ce83d",
+    "https://esm.sh/openai@7.83.0/denonext/resources/batches.mjs": "ef03820ff626a3a0a9485f3108f64f764914bd5f57e16880719817a3a990ec37",
+    "https://esm.sh/openai@7.83.0/denonext/resources/beta/beta.mjs": "3dbae2ebb14d9e011f2e810c715ff1a6f10c48eab06cd8e09ee1db10a914a358",
+    "https://esm.sh/openai@7.83.0/denonext/resources/chat/chat.mjs": "81a72ccd7aad1402e20d73f5c2ec8db36a495d4fe51b7fdd2735669cacb7a7fa",
+    "https://esm.sh/openai@7.83.0/denonext/resources/chat/completions/completions.mjs": "a2f3af36490ba6b962802fdb5471da332ada2d3d8b9ba1365cfe66d38966d0af",
+    "https://esm.sh/openai@7.83.0/denonext/resources/chat/completions/index.mjs": "e5a8080ccff659b5e35d39d29a1f0c2de7d33e8896911b150e8db60ddf16ab5d",
+    "https://esm.sh/openai@7.83.0/denonext/resources/chat/completions/messages.mjs": "6fa7a85a5471f21f882c4454a260624640399d4f4dd2a066a1e368c1f6a971ff",
+    "https://esm.sh/openai@7.83.0/denonext/resources/completions.mjs": "947aded0bc4b593d0dff3f268cd839b517fb3561183a9a2360e109c14b799d90",
+    "https://esm.sh/openai@7.83.0/denonext/resources/containers/containers.mjs": "ce9dc53b2440015d89ddee94261442c558959c0148589af71c6bb1737fe85f83",
+    "https://esm.sh/openai@7.83.0/denonext/resources/content-provenance-checks.mjs": "29de8f1935ced140d992414c96c413f92b809a741aafbeb3c5b74153a4bd12ed",
+    "https://esm.sh/openai@7.83.0/denonext/resources/conversations/conversations.mjs": "2c1c328019ae6e5e656512d9144b2225564398219c0ab0fa909d1092c7529422",
+    "https://esm.sh/openai@7.83.0/denonext/resources/decisions.mjs": "cff4c6bdc94d653d40e38930dd6ebc12df200199906bab5ff40ab749ee5da18b",
+    "https://esm.sh/openai@7.83.0/denonext/resources/embeddings.mjs": "751c66c3e3319c944c3a8769e6924b8fc936d0971b206c6d2c66c9f1f2d105fd",
+    "https://esm.sh/openai@7.83.0/denonext/resources/evals/evals.mjs": "99145814ea02cd633aac6b38bb18d5f76f83ccf17a235bb1b1ffba56b551cf73",
+    "https://esm.sh/openai@7.83.0/denonext/resources/files.mjs": "d12492714f71e9ee54cfa71dad5efd20d65bd0724077af98e98239cbe3f93a0a",
+    "https://esm.sh/openai@7.83.0/denonext/resources/fine-tuning/fine-tuning.mjs": "c7f1c8940247b8e346a6262a091326b41595de2b979ba0f7d4e68d0239c0d83a",
+    "https://esm.sh/openai@7.83.0/denonext/resources/graders/graders.mjs": "02f584df3c390f25a9d1c6bf4106d61cb1386f84c703cc13371b943287a75f24",
+    "https://esm.sh/openai@7.83.0/denonext/resources/images.mjs": "9ceaa6b48517c92f06f9d3ffedfb73cf7d6f1610b8dbcb41263be1a668c83759",
+    "https://esm.sh/openai@7.83.0/denonext/resources/index.mjs": "c6c438b06f586d23602f7d03cd4bada45ff9121ef7acb7124ef6923fdd7e855c",
+    "https://esm.sh/openai@7.83.0/denonext/resources/live/live.mjs": "5ba08d96f98364b90c583850cc4c51aaa3146faeed7debafa838aab1ea7e7443",
+    "https://esm.sh/openai@7.83.0/denonext/resources/models.mjs": "7efedf5e30920c7a90847082e6bd16b7d98424a398dbc98e73c94673c93d90de",
+    "https://esm.sh/openai@7.83.0/denonext/resources/moderations.mjs": "076b185f2eb8fd6fd6a4df02b3962475533d03e1995aec77f330e78470ba3f2a",
+    "https://esm.sh/openai@7.83.0/denonext/resources/realtime/realtime.mjs": "ea8619b87819b5a4d2944648e62c4484cb3403bf3c5904cbe5686ea5be9434ea",
+    "https://esm.sh/openai@7.83.0/denonext/resources/responses/responses.mjs": "d20fc7d87682f436387ccd9e41e66f542e2e08b724b7795e956fc4c5fa2c95eb",
+    "https://esm.sh/openai@7.83.0/denonext/resources/safety/safety.mjs": "a7aa47b6e52ad045f0420f717bd835dff5e42ac9312e7797212b6f229e82fd9b",
+    "https://esm.sh/openai@7.83.0/denonext/resources/skills/skills.mjs": "243861d2c853641feda790bb4c9685306a544905bee29898739a8e8e9d8b3727",
+    "https://esm.sh/openai@7.83.0/denonext/resources/uploads/uploads.mjs": "cefaf054d9f3f4e3d2608ed25b9d38c3aaafce7d45f090cbfe6f97990999760c",
+    "https://esm.sh/openai@7.83.0/denonext/resources/vector-stores/vector-stores.mjs": "ec71b1cb8aed6163dc03b2ad0937b66346cb804b810622b3906b28b5950a327e",
+    "https://esm.sh/openai@7.83.0/denonext/resources/videos.mjs": "3e98364d00be6a65e12692693d9fb482af57ceaac5aca7152ff34df06d29ca53",
+    "https://esm.sh/openai@7.83.0/denonext/resources/webhooks/webhooks.mjs": "6bb2834614eeee12506f759f7c7a56fc52aba21396dcfcdbc1a5bec8487c0443",
+    "https://esm.sh/openai@7.83.0/denonext/streaming.mjs": "b41b64196a362fc3e9b604304504cf1bef428e766e84b3b24ea8ab863c98ea19",
+    "https://esm.sh/openai@7.83.0/denonext/version.mjs": "a94fc7f5b201a53438d1f57e29848a145a829e8608648c10fc646e0f907bd0de",
+    "https://esm.sh/tslib@2.8.1/denonext/tslib.mjs": "ebce3cd5facb654623020337f867b426ba95f71596ba87acc9e6c6f4e55905ca"
   }
 }

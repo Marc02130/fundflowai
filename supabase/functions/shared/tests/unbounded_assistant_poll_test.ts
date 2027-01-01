@@ -22,7 +22,7 @@
  * Run from the repository root:
  * deno test --allow-all --config supabase/functions/generate-grant/deno.json supabase/functions/shared/tests/unbounded_assistant_poll_test.ts
  */
-import { assert, assertEquals } from "https://deno.land/std@0.168.0/testing/asserts.ts";
+import { assert, assertEquals } from "jsr:@std/assert@1.0.19";
 
 const USER_A = "11111111-1111-4111-8111-111111111111";
 const USER_B = "22222222-2222-4222-8222-222222222222";
